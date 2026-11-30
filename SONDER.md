@@ -13,7 +13,7 @@ The rest of the tree is Metrolist, with only the changes listed below.
   - `playback/Playback.kt` drives `PlayerConnection` (queue, radio, transport, repeat) and starts downloads through `SongDownloadManager`.
   - `download/Downloads.kt` reads downloaded songs from Metrolist's database. Album and playlist "downloaded" markers are Sonder's own record.
   - `settings/AppSettings.kt` reads and writes Metrolist's `Settings.shared` wherever Metrolist has the setting.
-- `SonderRoot` is the app root. It restores the session, applies the content region, provides the player connection and Listen Together manager, and routes incoming links. `MainActivity` shows it in place of `MetrolistApp`, after Metrolist's own onboarding.
+- `SonderRoot` is the app root. It restores the session, applies the content region, provides the player connection and Listen Together manager, and routes incoming links. `MainActivity` shows it in place of `MetrolistApp`.
 
 ## Screens built on Metrolist
 
