@@ -1,0 +1,120 @@
+# Builds Sonder (Cover Glow on Metrolist) on GitHub, so nothing has to be built locally.
+#
+# A push to claude/metrolist-backend compiles a debug APK and attaches it to the run as
+# "sonder-debug". Nothing is published from a push.
+#
+# Run it from the Actions tab ("Build APK" → Run workflow) for a signed release build; tick
+# "publish" to also replace the phone-latest / tv-latest release downloads.
+#
+# Signing uses the same repository secrets as before:
+#   KEYSTORE_BASE64    base64 of the .jks file
+#   KEYSTORE_PASSWORD  the keystore password
+#   KEY_ALIAS          coverglow
+#   KEY_PASSWORD       the key password (leave unset when it is the keystore password)
+# Optional: LASTFM_API_KEY and LASTFM_SECRET for scrobbling.
+name: Build APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Replace the phone-latest and tv-latest release downloads
+        type: boolean
+        default: false
+  push:
+    branches: ["claude/metrolist-backend"]
+
+permissions:
+  contents: write # to publish the release downloads
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Signing key
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "No signing secrets; the release APK will be unsigned."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "KEY_ALIAS=${KEY_ALIAS:-coverglow}"
+            echo "KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+          } >> "$GITHUB_ENV"
+
+      - name: Build
+        env:
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then task=assembleRelease; else task=assembleDebug; fi
+          ./gradlew ":androidApp:$task" --no-daemon --no-configuration-cache --stacktrace \
+            "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
+
+      - name: Name the APKs
+        run: |
+          mkdir out
+          VERSION=$(grep -oP '^appVersion=\K.*' gradle.properties)
+          for f in $(find androidApp/build/outputs/apk -name '*.apk'); do
+            variant=$(basename "$(dirname "$f")")
+            cp "$f" "out/Sonder-${VERSION}-${variant}.apk"
+          done
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonder-${{ github.event_name == 'workflow_dispatch' && 'release' || 'debug' }}
+          path: out/*.apk
+          if-no-files-found: error
+
+      # Fixed links, as before:
+      # https://github.com/centiox2/Music-App/releases/download/phone-latest/Sonder-Phone.apk
+      # https://github.com/centiox2/Music-App/releases/download/tv-latest/Sonder-TV.apk
+      # Metrolist ships one universal APK, so phone and TV get the same file.
+      - name: Publish release downloads
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk=$(ls out/*.apk | head -1)
+          for target in phone:Sonder-Phone.apk tv:Sonder-TV.apk; do
+            tag="${target%%:*}-latest"; name="${target#*:}"
+            cp "$apk" "$name"
+            NOTES="Latest build from ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}."
+            if gh release view "$tag" > /dev/null 2>&1; then
+              gh release upload "$tag" "$name" --clobber
+              gh release edit "$tag" --notes "$NOTES"
+            else
+              gh release create "$tag" "$name" --title "Sonder (${tag%-latest}, latest)" --notes "$NOTES" --prerelease --target "$GITHUB_SHA"
+            fi
+          done
