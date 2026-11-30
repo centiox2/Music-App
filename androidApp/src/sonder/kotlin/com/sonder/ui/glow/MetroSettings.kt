@@ -34,18 +34,11 @@ import com.metrolist.android.playback.LocalPlayerConnection
 import com.metrolist.android.locale.AppLocale
 import com.metrolist.android.locale.rememberAppLanguageChoices
 import com.metrolist.android.playback.PlayerConnection
-import com.metrolist.android.ui.component.rememberMetroEqProfilePicker
 import com.metrolist.android.ui.screens.applyPlaybackFloatSetting
-import com.metrolist.android.ui.screens.settings.AndroidAboutScreen
-import com.metrolist.android.ui.screens.settings.AndroidAutoScreen
-import com.metrolist.android.ui.screens.settings.BackupRestoreScreen
-import com.metrolist.android.ui.screens.settings.IntegrationsScreen
-import com.metrolist.android.ui.screens.settings.StorageSettingsScreen
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.GlobalYouTube
 import com.metrolist.shared.state.applyContentRegion
 import com.metrolist.shared.state.contentCountryCodes
-import com.metrolist.shared.ui.equalizer.MetroEqScreen
 import com.metrolist.shared.ui.settings.SettingsChangeEffect
 import com.metrolist.shared.ui.settings.SettingsChoice
 import com.metrolist.shared.ui.settings.SettingsControl
@@ -58,7 +51,6 @@ import com.metrolist.shared.ui.settings.SharedSettingsHost
 import com.metrolist.shared.ui.settings.rememberMetrolistSettingsRegistry
 import org.koin.compose.koinInject
 import java.util.Locale
-import com.metrolist.android.ui.screens.SettingsScreen as MetrolistSettingsScreen
 
 /** Metrolist settings pages listed on Sonder's settings home. Its look and player-style pages don't apply to Cover Glow. */
 internal val MetroSettingsShown = setOf(
@@ -67,7 +59,6 @@ internal val MetroSettingsShown = setOf(
     SettingsPageId.PRIVACY,
     SettingsPageId.STORAGE,
     SettingsPageId.BACKUP_RESTORE,
-    SettingsPageId.ANDROID_AUTO,
 )
 
 /** Pages Metrolist draws itself; Sonder hosts them as they are. */
@@ -75,8 +66,19 @@ private val HostedPages = setOf(
     SettingsPageId.STORAGE,
     SettingsPageId.BACKUP_RESTORE,
     SettingsPageId.ABOUT,
-    SettingsPageId.ANDROID_AUTO,
     SettingsPageId.EQUALIZER,
+)
+
+/** Pages Sonder draws itself, by its own hand or from Metrolist's registry. */
+private val GlowPages = HostedPages + SettingsPageId.LYRICS_SOURCES
+
+/** Metrolist pages built from hand-drawn rows; Sonder leaves them out. */
+private val HiddenPages = setOf(
+    SettingsPageId.HIDDEN_HOME_ITEMS,
+    SettingsPageId.HIDDEN_LIBRARY_ITEMS,
+    SettingsPageId.BLOCKED_ARTISTS,
+    SettingsPageId.BLOCKED_SONGS,
+    SettingsPageId.ANDROID_AUTO,
 )
 
 private val AvailablePages = setOf(
@@ -212,12 +214,18 @@ fun MetroSettingsScreen(pageId: SettingsPageId) {
         HostedMetroPage(pageId)
         return
     }
+    // Rows Sonder can draw: no hand-drawn Metrolist content, and links only to pages Sonder has.
+    fun opens(destination: SettingsPageId?): Boolean = destination == null || destination in GlowPages ||
+        registry[destination]?.let { !it.custom && destination !in HiddenPages } == true
     val c = Glow.colors
     SettingsPage(page.title) {
         page.subtitle?.let {
             Text(it, style = GlowType.bodyRegular.copy(fontSize = 16.sp), color = c.textSecondary, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         }
-        page.groups.filter { it.items.isNotEmpty() }.forEach { group ->
+        page.groups
+            .map { group -> group.copy(items = group.items.filter { it.control != SettingsControl.CUSTOM && opens(it.destination) }) }
+            .filter { it.items.isNotEmpty() }
+            .forEach { group ->
             if (group.title.isNotBlank()) GroupLabel(group.title)
             group.description?.let {
                 Text(it, style = GlowType.secondary, color = c.textSecondary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp))
@@ -304,9 +312,7 @@ private fun MetroSettingRow(item: SettingsItemRegistration, enabled: Boolean, on
             value = item.valueLabel,
             onClick = if (enabled) ({ if (item.confirmationMessage != null) confirming = true else item.onClick?.invoke() }) else null,
         )
-        SettingsControl.CUSTOM -> Box(rowModifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-            item.customContent?.invoke { settingsRevision++ }
-        }
+        SettingsControl.CUSTOM -> Unit
     }
 
     if (choosing) {
@@ -365,31 +371,15 @@ private fun MetroSettingRow(item: SettingsItemRegistration, enabled: Boolean, on
     }
 }
 
-/** A Metrolist page drawn by Metrolist, inside Sonder's navigation. */
+/** Metrolist's hand-drawn pages, as Sonder draws them. */
 @Composable
 private fun HostedMetroPage(pageId: SettingsPageId) {
-    val g = LocalGlow.current
-    val back: () -> Unit = { g.pop() }
-    Box(Modifier.fillMaxSize()) {
-        when (pageId) {
-            SettingsPageId.STORAGE -> StorageSettingsScreen(back) { g.push(Route.Downloads) }
-            SettingsPageId.BACKUP_RESTORE -> BackupRestoreScreen(onNavigateBack = back)
-            SettingsPageId.ABOUT -> AndroidAboutScreen(back)
-            SettingsPageId.ANDROID_AUTO -> AndroidAutoScreen(onNavigateBack = back)
-            SettingsPageId.EQUALIZER -> GlowScreen(showGlow = false) {
-                Column(Modifier.fillMaxSize()) {
-                    TopBar(onBack = back, title = "Equalizer")
-                    Box(Modifier.weight(1f)) {
-                        MetroEqScreen(rememberProfilePicker = { onPicked -> rememberMetroEqProfilePicker(onPicked) })
-                    }
-                }
-            }
-            else -> MetrolistSettingsScreen(
-                onNavigateBack = back,
-                onNavigateToDownloads = { g.push(Route.Downloads) },
-                initialPage = pageId,
-            )
-        }
+    when (pageId) {
+        SettingsPageId.STORAGE -> GlowStoragePage()
+        SettingsPageId.BACKUP_RESTORE -> GlowBackupPage()
+        SettingsPageId.ABOUT -> GlowAboutPage()
+        SettingsPageId.EQUALIZER -> GlowEqualizerPage()
+        else -> LocalGlow.current.pop()
     }
 }
 
@@ -413,14 +403,6 @@ fun StorageScreen() = MetroSettingsScreen(SettingsPageId.STORAGE)
 @Composable
 fun BackupScreen() = MetroSettingsScreen(SettingsPageId.BACKUP_RESTORE)
 
-/** Last.fm, ListenBrainz and Discord, from Metrolist's integrations screen. */
+/** Last.fm, ListenBrainz and Discord. */
 @Composable
-fun LastFmScreen() {
-    val g = LocalGlow.current
-    Box(Modifier.fillMaxSize().statusBarsPadding()) {
-        IntegrationsScreen(
-            onNavigateBack = { g.pop() },
-            onNavigateToListenTogether = { g.push(Route.ListenTogether) },
-        )
-    }
-}
+fun LastFmScreen() = GlowIntegrationsPage()

@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.Process
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import com.sonder.ui.glow.SonderCrashScreen
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -163,105 +164,26 @@ class CrashActivity : ComponentActivity() {
             window.isNavigationBarContrastEnforced = true
         }
 
+        // Sonder: the Cover Glow crash screen, with no update prompt.
         setContent {
-            val darkTheme = isSystemInDarkTheme()
-            val colorScheme = if (darkTheme) darkColorScheme() else lightColorScheme()
-            SideEffect {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                    // Android 7 only supports light navigation icons.
-                    val navigationBarColor =
-                        if (Build.VERSION.SDK_INT <
-                            Build.VERSION_CODES.O
-                        ) {
-                            darkColorScheme().surface
-                        } else {
-                            colorScheme.surface
-                        }
-                    @Suppress("DEPRECATION")
-                    window.navigationBarColor = navigationBarColor.toArgb()
-                }
-                WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = !darkTheme
-                    isAppearanceLightNavigationBars = !darkTheme
-                }
-            }
-            MaterialTheme(colorScheme = colorScheme) {
-                CompositionLocalProvider(
-                    LocalIsTv provides
-                        (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION),
-                ) {
-                    var showLogs by remember { mutableStateOf(intent.action == CrashHandler.ACTION_LOGS) }
-                    var showUpdate by remember { mutableStateOf(false) }
-                    val clipboard = LocalClipboard.current
-                    val scope = rememberCoroutineScope()
-                    var updatePrompt by remember { mutableStateOf<GitHubRelease?>(null) }
-                    LaunchedEffect(Unit) {
-                        updatePrompt = AppUpdateManager.check(this@CrashActivity, crashRecovery = true)
-                    }
-                    updatePrompt?.let { release ->
-                        AlertDialog(
-                            onDismissRequest = { updatePrompt = null },
-                            title = { Text(stringResource(Res.string.crash_updates_prompt_title)) },
-                            text = { Text(stringResource(Res.string.crash_updates_prompt_text, release.version)) },
-                            confirmButton = {
-                                TextButton(onClick = {
-                                    updatePrompt = null
-                                    showUpdate = true
-                                    scope.launch { AppUpdateManager.download(this@CrashActivity, release, crashRecovery = true) }
-                                }) { Text(stringResource(Res.string.crash_updates_install)) }
-                            },
-                            dismissButton = {
-                                TextButton(onClick = { updatePrompt = null }) {
-                                    Text(stringResource(Res.string.crash_updates_prompt_later))
-                                }
-                            },
-                        )
-                    }
-                    if (showLogs) {
-                        CrashLogsScreen(CrashHandler.store(this), onClose = {
-                            if (intent.action == CrashHandler.ACTION_LOGS) finish() else showLogs = false
-                        }, onShare = ::shareCrashLog)
-                    } else if (showUpdate) {
-                        UpdateDetailsScreen(onNavigateBack = { showUpdate = false }, crashRecovery = true)
-                    } else {
-                        CrashScreen(
-                            crashLog = crashLog,
-                            uploadState = crashViewModel.uploadState,
-                            onClose = { finishAffinity() },
-                            onRestart = {
-                                startActivity(
-                                    Intent(
-                                        this,
-                                        MainActivity::class.java,
-                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
-                                )
-                                finishAffinity()
-                            },
-                            onCopy = { scope.launch { clipboard.setText(crashLog) } },
-                            onLogs = { showLogs = true },
-                            onUpdate = { showUpdate = true },
-                            onRetryUpload = crashViewModel::upload,
-                            onShare = { paste ->
-                                shareCrashLog(
-                                    crashLogWithPaste(
-                                        crashLog,
-                                        paste,
-                                        getString(R.string.crash_paste_id, paste?.id.orEmpty()),
-                                        getString(R.string.crash_paste_url, paste?.url.orEmpty()),
-                                    ),
-                                )
-                            },
-                        )
-                    }
-                }
-            }
+            SonderCrashScreen(
+                crashLog = crashLog,
+                onRestart = {
+                    startActivity(
+                        Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                    )
+                    finishAffinity()
+                },
+                onShare = { shareCrashLog(crashLog) },
+                onClose = { finishAffinity() },
+            )
         }
     }
 
     private fun shareCrashLog(crashLog: String) {
         try {
             val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-            val fileName = "metrolist_crash_$timestamp.txt"
+            val fileName = "sonder_crash_$timestamp.txt"
             val crashDir = File(cacheDir, "crashes").apply { mkdirs() }
             val crashFile = File(crashDir, fileName)
             crashFile.writeText(crashLog)

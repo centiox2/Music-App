@@ -230,10 +230,23 @@ class MainActivity : ComponentActivity() {
                 }
                 consumeDiscordCallback(intent)
                 app.restoreDeviceConnectIfEnabled()
+                skipMetrolistOnboarding(app)
                 prepareIncomingPlayback()
                 showContent()
             }
         }
+    }
+
+    /**
+     * Sonder runs the Cover Glow onboarding instead of Metrolist's. Metrolist's
+     * own setup is marked done straight away, with crash reports and update
+     * checks off, since Sonder ships neither.
+     */
+    private fun skipMetrolistOnboarding(app: App) {
+        Settings.shared.checkForUpdates = false
+        Settings.shared.updateNotifications = false
+        Settings.shared.autoInstallUpdates = false
+        if (!app.onboardingManager.isComplete) app.completeOnboarding(sendCrashReports = false)
     }
 
     private fun prepareIncomingPlayback() {

@@ -47,7 +47,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.metrolist.android.ui.screens.LoginScreen
 import com.sonder.backend.model.UiState
 
 /**
@@ -170,7 +169,7 @@ private fun WebSignIn(switchChannel: Boolean, onClose: () -> Unit, onDone: () ->
     val g = LocalGlow.current
     val c = Glow.colors
     Box(Modifier.fillMaxSize().background(c.base)) {
-        LoginScreen(
+        GlowLoginScreen(
             onNavigateBack = {
                 g.vm.refreshAccount()
                 if (g.vm.signedIn.value) {
