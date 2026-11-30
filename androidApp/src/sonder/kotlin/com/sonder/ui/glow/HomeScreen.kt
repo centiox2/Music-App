@@ -164,7 +164,7 @@ fun HomeScreen() {
                                         PillButton("Try again", onClick = { vm.openMoodGenre(moods[moodIndex - 1]) })
                                     }
                                 }
-                                is UiState.Success -> itemsIndexed(m.data, key = { _, it -> "m" + moodIndex + it.title }) { i, shelf ->
+                                is UiState.Success -> itemsIndexed(m.data, key = { i, it -> "m$moodIndex-$i-${it.title}" }) { i, shelf ->
                                     Column(Modifier.staggeredEntrance(i, moodIndex.toString() + shelf.title)) {
                                         ShelfSection(shelf)
                                         Spacer(Modifier.height(22.dp))
@@ -184,7 +184,7 @@ fun HomeScreen() {
                                     g.playList(songs, 0, shelf.title, PlaybackSourceType.QUEUE)
                                 }
                             }
-                            val songs = shelf.items.mapNotNull { it.asSong() }
+                            val songs = shelf.items.mapNotNull { it.asSong() }.distinctBy { it.videoId }
                             itemsIndexed(songs.take(8), key = { _, it -> "q" + it.videoId }) { i, song ->
                                 TrackRow(
                                     song,
@@ -196,7 +196,7 @@ fun HomeScreen() {
                             }
                         }
                         val rest = state.data.filter { it !== quick }
-                        itemsIndexed(rest, key = { _, it -> "s" + it.title }) { i, shelf ->
+                        itemsIndexed(rest, key = { i, it -> "s$i-${it.title}" }) { i, shelf ->
                             Column(Modifier.staggeredEntrance(i + 6, shelf.title)) {
                                 Spacer(Modifier.height(22.dp))
                                 ShelfSection(shelf)

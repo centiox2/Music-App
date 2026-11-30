@@ -735,7 +735,7 @@ private fun LazyListScope.artistsTab(g: GlowState, artists: List<ShelfItem>, onM
             Text("Artists you follow show up here.", style = GlowType.secondary, color = Glow.colors.textSecondary, modifier = Modifier.padding(20.dp))
         }
     }
-    items(artists, key = { "ar" + (it.browseId ?: it.title) }) { item ->
+    items(artists.distinctBy { it.browseId ?: it.title }, key = { "ar" + (it.browseId ?: it.title) }) { item ->
         SongRow(
             item.title,
             item.subtitle,

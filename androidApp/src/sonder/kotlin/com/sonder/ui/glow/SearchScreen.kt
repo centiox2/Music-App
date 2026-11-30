@@ -682,17 +682,17 @@ fun MoodScreen(route: Route.Mood) {
             when (val state = shelves) {
                 is UiState.Loading -> item { SkeletonRows(5) }
                 is UiState.Error -> item { EmptyState(Icons.Rounded.SearchOff, "Couldn't load", state.message) }
-                is UiState.Success -> state.data.forEach { shelf -> gridShelf(shelf) }
+                is UiState.Success -> state.data.forEachIndexed { n, shelf -> gridShelf(shelf, n) }
             }
         }
     }
 }
 
 /** A shelf laid out as the design's two-column card grid. */
-private fun androidx.compose.foundation.lazy.LazyListScope.gridShelf(shelf: HomeShelf) {
-    item(key = "t" + shelf.title) { SectionHeader(shelf.title, Modifier.padding(top = 8.dp)) }
+private fun androidx.compose.foundation.lazy.LazyListScope.gridShelf(shelf: HomeShelf, n: Int) {
+    item(key = "t$n-${shelf.title}") { SectionHeader(shelf.title, Modifier.padding(top = 8.dp)) }
     shelf.items.chunked(2).forEachIndexed { i, pair ->
-        item(key = shelf.title + i) {
+        item(key = "g$n-$i-${shelf.title}") {
             val g = LocalGlow.current
             Row(
                 Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp),
@@ -740,13 +740,13 @@ fun ExploreScreen() {
                 0 -> if (releases.isEmpty()) {
                     item { EmptyState(Icons.Rounded.Search, "Nothing new here yet", "New releases appear as YouTube Music adds them to your Home.") }
                 } else {
-                    releases.forEach { shelf -> item(key = "r" + shelf.title) { ShelfSection(shelf, 136.dp); Spacer(Modifier.height(18.dp)) } }
+                    releases.forEachIndexed { n, shelf -> item(key = "r$n-${shelf.title}") { ShelfSection(shelf, 136.dp); Spacer(Modifier.height(18.dp)) } }
                 }
                 1 -> if (charts.isEmpty()) {
                     item { EmptyState(Icons.Rounded.Search, "No charts yet", "Charts appear as YouTube Music adds them to your Home.") }
                 } else {
-                    charts.forEach { shelf ->
-                        item(key = "c" + shelf.title) {
+                    charts.forEachIndexed { n, shelf ->
+                        item(key = "c$n-${shelf.title}") {
                             val songs = shelf.items.mapNotNull { it.asSong() }
                             if (songs.isNotEmpty()) {
                                 SectionHeader(shelf.title, action = "Play all") {
@@ -779,8 +779,8 @@ fun ExploreScreen() {
                         }
                     }
                 }
-                else -> moods.forEach { section ->
-                    item(key = "m" + section.title) {
+                else -> moods.forEachIndexed { n, section ->
+                    item(key = "m$n-${section.title}") {
                         SectionHeader(section.title)
                         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             itemsIndexed(section.items) { i, mood ->
