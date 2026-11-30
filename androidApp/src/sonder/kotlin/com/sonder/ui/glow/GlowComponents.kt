@@ -1297,7 +1297,7 @@ fun GlowSlider(
     val dragged by interaction.collectIsDraggedAsState()
     val pressed by interaction.collectIsPressedAsState()
     val thumbScale by androidx.compose.animation.core.animateFloatAsState(if (dragged || pressed) 1.3f else 1f, GlowMotion.press, label = "thumb")
-    val state = remember(steps, valueRange) { androidx.compose.material3.SliderState(value, steps, null, valueRange) }
+    val state = remember(steps, valueRange) { androidx.compose.material3.SliderState(value = value, steps = steps, trackRange = valueRange) }
     if (!dragged && state.value != value) state.value = value
     androidx.compose.material3.Slider(
         state = state,
@@ -1318,8 +1318,8 @@ fun GlowSlider(
             )
         },
         track = { state: androidx.compose.material3.SliderState ->
-            val span = (state.valueRange.endInclusive - state.valueRange.start).takeIf { it > 0f } ?: 1f
-            val fraction = ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f)
+            val span = (state.trackRange.endInclusive - state.trackRange.start).takeIf { it > 0f } ?: 1f
+            val fraction = ((state.value - state.trackRange.start) / span).coerceIn(0f, 1f)
             Canvas(Modifier.fillMaxWidth().height(4.dp)) {
                 val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
                 drawRoundRect(c.glassStrong, cornerRadius = r)
