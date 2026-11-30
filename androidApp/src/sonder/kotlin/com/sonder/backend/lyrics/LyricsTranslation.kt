@@ -289,7 +289,7 @@ object LyricsTranslation {
     private fun flatten(lines: List<LyricLine>): List<TextSlot> = buildList {
         lines.forEachIndexed { index, line ->
             if (line.text.isNotBlank()) {
-                val header = Genius.isSectionHeader(line.text)
+                val header = line.text.trim().let { it.length > 2 && it.startsWith("[") && it.endsWith("]") }
                 add(
                     TextSlot(
                         lineIndex = index,

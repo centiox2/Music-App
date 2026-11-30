@@ -1297,14 +1297,14 @@ fun GlowSlider(
     val dragged by interaction.collectIsDraggedAsState()
     val pressed by interaction.collectIsPressedAsState()
     val thumbScale by androidx.compose.animation.core.animateFloatAsState(if (dragged || pressed) 1.3f else 1f, GlowMotion.press, label = "thumb")
+    val state = remember(steps, valueRange) { androidx.compose.material3.SliderState(value, steps, null, valueRange) }
+    if (!dragged && state.value != value) state.value = value
     androidx.compose.material3.Slider(
-        value = value,
+        state = state,
         onValueChange = onValueChange,
         // Remote: Material's slider moves with left/right already; this shows that it has focus.
         modifier = modifier.indication(interaction, FocusRing),
         enabled = enabled,
-        valueRange = valueRange,
-        steps = steps,
         onValueChangeFinished = onValueChangeFinished,
         interactionSource = interaction,
         thumb = {
@@ -1317,7 +1317,7 @@ fun GlowSlider(
                     .background(if (enabled) c.text else c.textTertiary),
             )
         },
-        track = { state ->
+        track = { state: androidx.compose.material3.SliderState ->
             val span = (state.valueRange.endInclusive - state.valueRange.start).takeIf { it > 0f } ?: 1f
             val fraction = ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f)
             Canvas(Modifier.fillMaxWidth().height(4.dp)) {

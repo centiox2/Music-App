@@ -718,3 +718,10 @@ sealed interface UiState<out T> {
     data class Success<T>(val data: T) : UiState<T>
     data class Error(val message: String) : UiState<Nothing>
 }
+
+/** A watch endpoint: what an artist header's Mix or Shuffle button starts. */
+data class WatchTarget(
+    val playlistId: String,
+    val videoId: String? = null,
+    val params: String? = null,
+)

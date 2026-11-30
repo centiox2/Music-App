@@ -86,6 +86,11 @@ class MediaController(val connection: PlayerConnection) {
     val currentPosition: Long get() = connection.currentPosition.value
     val currentMediaItem: CurrentItem? get() = connection.currentSong.value?.let { CurrentItem(it.id) }
 
+    /** Media3's REPEAT_MODE_* value. */
+    var repeatMode: Int
+        get() = connection.repeatMode.value
+        set(value) = connection.setRepeatMode(value)
+
     fun seekTo(positionMs: Long) = connection.seekTo(positionMs)
 
     fun seekToNext() = connection.skipToNext()

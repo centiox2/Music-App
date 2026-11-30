@@ -812,7 +812,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val r = lyricsRequest ?: return
         val provider = source.provider ?: return
         val repo = lyricsRepo ?: return
-        _lyricsProviderStates.update { it + (source to LyricsProviderState.LOADING) }
+        _lyricsProviderStates.update { it + (source to LyricsProviderState.FETCHING) }
         viewModelScope.launch {
             val results = runCatching {
                 withContext(Dispatchers.IO) {
