@@ -94,7 +94,6 @@ import com.sonder.backend.model.Song
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import com.sonder.backend.model.artworkAt
-import com.music.bitchord.ui.player.rememberArtworkColors
 
 /** Plain clickable without the ripple, matching the design's flat taps. */
 @Composable
@@ -205,7 +204,7 @@ val LocalShowDownloadedMark = androidx.compose.runtime.compositionLocalOf { true
 @Composable
 fun SongMarks(videoId: String?) {
     if (videoId == null) return
-    val saved by com.music.bitchord.download.Downloads.saved.collectAsStateWithLifecycle()
+    val saved by com.sonder.backend.download.Downloads.saved.collectAsStateWithLifecycle()
     val showDownloaded = LocalShowDownloadedMark.current && videoId in saved
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         if (LocalShowLikedMark.current) LikedMark(videoId)
@@ -221,7 +220,7 @@ fun SongMarks(videoId: String?) {
  */
 fun isFullyDownloaded(
     id: String?,
-    collections: Map<String, com.music.bitchord.download.SavedCollection>,
+    collections: Map<String, com.sonder.backend.download.SavedCollection>,
     saved: Map<String, String>,
     songs: List<Song>? = null,
 ): Boolean {

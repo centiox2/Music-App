@@ -17,7 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import com.music.bitchord.ui.graphics.ColorUtils
+import androidx.core.graphics.ColorUtils
 import kotlinx.coroutines.isActive
 import kotlin.math.PI
 import kotlin.math.cos

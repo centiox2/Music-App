@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Preferences that belong to the Cover Glow interface alone. Everything about
- * playback, lyrics, accounts and audio lives in [com.music.bitchord.data.settings.AppSettings];
+ * playback, lyrics, accounts and audio lives in [com.sonder.backend.settings.AppSettings];
  * these only change how the screens look.
  */
 object GlowPrefs {
@@ -134,7 +134,7 @@ object GlowPrefs {
         _lyricsKeepScreenOn.value = p.getBoolean("lyrics_keep_screen_on", true)
         _pauseListenHistory.value = p.getBoolean("pause_listen_history", false)
         _pauseSearchHistory.value = p.getBoolean("pause_search_history", false)
-        com.music.bitchord.data.settings.SearchHistory.paused = _pauseSearchHistory.value
+        com.metrolist.shared.settings.Settings.shared.pauseSearchHistory = _pauseSearchHistory.value
         _hideStatusBarInPlayer.value = p.getBoolean("hide_status_bar_in_player", false)
         _glowIntensity.value = p.getFloat("glow_intensity", 1f)
         _swipeMiniPlayer.value = p.getBoolean("swipe_mini_player", true)
@@ -199,7 +199,7 @@ object GlowPrefs {
     fun setPauseListenHistory(value: Boolean) { _pauseListenHistory.value = value; prefs?.edit()?.putBoolean("pause_listen_history", value)?.apply() }
     fun setPauseSearchHistory(value: Boolean) {
         _pauseSearchHistory.value = value
-        com.music.bitchord.data.settings.SearchHistory.paused = value
+        com.metrolist.shared.settings.Settings.shared.pauseSearchHistory = value
         prefs?.edit()?.putBoolean("pause_search_history", value)?.apply()
     }
     fun setHideStatusBarInPlayer(value: Boolean) { _hideStatusBarInPlayer.value = value; prefs?.edit()?.putBoolean("hide_status_bar_in_player", value)?.apply() }

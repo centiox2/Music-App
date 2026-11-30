@@ -22,7 +22,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.music.bitchord.data.settings.AppSettings
+import com.sonder.backend.settings.AppSettings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -41,7 +41,7 @@ object GlowMotion {
 fun rememberReduceMotion(): Boolean {
     val reduce by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val lowMemory by AppSettings.lowMemoryMode.collectAsStateWithLifecycle()
-    val motion by com.music.bitchord.data.PerformanceProfile.motion.collectAsStateWithLifecycle()
+    val motion by com.sonder.backend.data.PerformanceProfile.motion.collectAsStateWithLifecycle()
     return reduce || lowMemory || !motion
 }
 

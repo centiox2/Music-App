@@ -42,8 +42,8 @@ import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
-import com.music.bitchord.ui.graphics.forPixelAccess
-import com.music.bitchord.ui.graphics.toImageBitmap
+import com.sonder.backend.graphics.forPixelAccess
+import com.sonder.backend.graphics.toImageBitmap
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.cos
@@ -72,7 +72,7 @@ fun LiquidArtwork(
 ) {
     // RuntimeShader + four transformed bitmaps is attractive but expensive on the shared-memory
     // GPUs in small TV boxes. A static palette keeps the same visual identity at a tiny cost.
-    if (com.music.bitchord.data.LowRam.active) {
+    if (com.sonder.backend.data.LowRam.active) {
         GlowMesh(fallback, modifier, moving = false, dark = dark)
         return
     }
@@ -124,7 +124,7 @@ fun LiquidArtwork(
             // Sleep between ticks rather than wake on every frame: on a 120Hz screen that
             // was 120 wake-ups a second to draw 30.
             // A 1 GB TV box redraws half as often; the motion is just as slow, only less smooth.
-            delay(if (com.music.bitchord.data.LowRam.active) 66 else 30)
+            delay(if (com.sonder.backend.data.LowRam.active) 66 else 30)
             withFrameMillis { now ->
                 // Half the original's speed: the drift should be felt more than watched.
                 ticks += (now - last).coerceAtMost(150) / 33.333f * MOTION_SPEED

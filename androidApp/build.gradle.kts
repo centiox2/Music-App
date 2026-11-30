@@ -355,6 +355,8 @@ android {
         }
         // The debug source set holds the no-op Sentry reporters.
         getByName("izzy").kotlin.directories += "src/debug/kotlin"
+        // Sonder: the Cover Glow interface and its adapters over Metrolist.
+        getByName("main").kotlin.directories += "src/sonder/kotlin"
     }
 
     packaging {

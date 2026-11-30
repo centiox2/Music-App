@@ -53,10 +53,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.metrolist.shared.model.LyricsProviderResult
+import com.metrolist.shared.model.LyricsTimingKind
 import com.sonder.backend.lyrics.LyricsSource
 import com.sonder.backend.lyrics.toEnhancedLrc
 import com.sonder.backend.lyrics.toLrc
-import com.music.bitchord.data.settings.AppSettings
+import com.sonder.backend.settings.AppSettings
 import com.sonder.backend.lyrics.LyricsProviderState
 import com.sonder.ui.glow.lyrics.TranslationPrefs
 
@@ -170,7 +172,7 @@ fun LyricsSearch(onDismiss: () -> Unit) {
     val start = remember { vm.lyricsQuery() }
     var title by remember { mutableStateOf(start?.title ?: g.player.song?.title.orEmpty()) }
     var artist by remember { mutableStateOf(start?.artist ?: g.player.song?.artist.orEmpty()) }
-    val results = remember { androidx.compose.runtime.mutableStateListOf<com.music.bitchord.data.lyrics.LyricsRepository.Result>() }
+    val results = remember { androidx.compose.runtime.mutableStateListOf<LyricsProviderResult>() }
     var searching by remember { mutableStateOf(false) }
     var searched by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -182,7 +184,7 @@ fun LyricsSearch(onDismiss: () -> Unit) {
         job = vm.searchLyrics(
             title,
             artist,
-            onResult = { found -> if (results.none { it.source == found.source }) results += found },
+            onResult = { found -> if (results.none { it.provider == found.provider }) results += found },
             onDone = { searching = false },
         )
     }
@@ -212,13 +214,19 @@ fun LyricsSearch(onDismiss: () -> Unit) {
                         )
                     }
                 }
-                items(results.toList(), key = { it.source.name }) { result ->
-                    val kind = when {
-                        result.lines.any { it.isWordSynced } -> "Word by word"
-                        result.lines.any { it.timeMs > 0 } -> "Synced"
-                        else -> "Plain text"
+                items(results.toList(), key = { it.provider.name }) { result ->
+                    val kind = when (result.timingKind) {
+                        LyricsTimingKind.WORD_SYNCED -> "Word by word"
+                        LyricsTimingKind.LINE_SYNCED -> "Synced"
+                        LyricsTimingKind.UNSYNCED -> "Plain text"
                     }
-                    val preview = result.lines.map { it.text.trim() }.filter { it.isNotEmpty() }.take(3).joinToString("\n")
+                    val preview = result.preview.ifBlank {
+                        result.lyrics.lineSequence()
+                            .map { it.replace(LRC_STAMP, "").trim() }
+                            .filter { it.isNotEmpty() && !it.startsWith("[") }
+                            .take(3)
+                            .joinToString("\n")
+                    }
                     Column(
                         Modifier
                             .fillMaxWidth()
@@ -227,13 +235,13 @@ fun LyricsSearch(onDismiss: () -> Unit) {
                             .background(c.glass)
                             .clickableNoRipple {
                                 vm.useLyrics(result)
-                                g.notify("Using lyrics from ${result.source.label}")
+                                g.notify("Using lyrics from ${result.providerName}")
                                 onDismiss()
                             }
                             .padding(14.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(result.source.label, style = GlowType.body, color = c.text, modifier = Modifier.weight(1f))
+                            Text(result.providerName, style = GlowType.body, color = c.text, modifier = Modifier.weight(1f))
                             Text(kind, style = GlowType.secondary, color = c.textSecondary)
                         }
                         Spacer(Modifier.height(6.dp))
@@ -317,3 +325,5 @@ fun LyricsEditor(onDismiss: () -> Unit) {
 }
 
 private fun Modifier.clickableNoRipple(onClick: () -> Unit) = this.then(Modifier.clickable(onClick = onClick))
+
+private val LRC_STAMP = Regex("""[\[<]\d+:\d+(?:[.:]\d+)?[\]>]""")

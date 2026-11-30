@@ -68,8 +68,8 @@ import com.sonder.backend.model.ShelfItem
 import com.sonder.backend.model.Song
 import com.sonder.backend.model.UiState
 import com.sonder.backend.model.artworkAt
-import com.music.bitchord.download.Downloads
-import com.music.bitchord.ui.MainViewModel
+import com.sonder.backend.download.Downloads
+import com.sonder.backend.MainViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -432,7 +432,7 @@ private fun HomeSkeleton() {
 @Composable
 fun rememberOnline(): Boolean {
     // App-wide, so every screen agrees and the state survives leaving Home.
-    val online by com.music.bitchord.data.Connectivity.online.collectAsStateWithLifecycle()
+    val online by com.sonder.backend.data.Connectivity.online.collectAsStateWithLifecycle()
     return online
 }
 
@@ -441,12 +441,16 @@ fun rememberOnline(): Boolean {
 private fun ListenTogetherButton() {
     val g = LocalGlow.current
     val c = Glow.colors
-    val party by com.music.bitchord.data.listentogether.ListenTogether.state.collectAsStateWithLifecycle()
+    val inRoomFlow = remember {
+        com.metrolist.android.listentogether.AndroidListenTogetherManager.currentManager?.isInRoom
+            ?: kotlinx.coroutines.flow.MutableStateFlow(false)
+    }
+    val inRoom by inRoomFlow.collectAsStateWithLifecycle()
     Box {
         GlassCircle(onClick = { g.push(Route.ListenTogether) }) {
             Icon(Icons.Rounded.Groups, "Listen together", tint = c.text, modifier = Modifier.size(21.dp))
         }
-        if (party.code != null) {
+        if (inRoom) {
             Box(
                 Modifier.align(Alignment.TopEnd).padding(2.dp).size(10.dp).clip(CircleShape)
                     .background(androidx.compose.ui.graphics.Color(0xFF5FD9A6)),

@@ -67,7 +67,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.music.bitchord.data.YtMusicRepository
+import com.sonder.backend.YtMusicRepository
 import com.sonder.backend.model.BrowseItem
 import com.sonder.backend.model.BrowseType
 import com.sonder.backend.model.EntityType
@@ -79,7 +79,7 @@ import com.sonder.backend.model.SearchHistoryEntity
 import com.sonder.backend.model.SearchResult
 import com.sonder.backend.model.Song
 import com.sonder.backend.model.UiState
-import com.music.bitchord.ui.MainViewModel
+import com.sonder.backend.MainViewModel
 import kotlinx.coroutines.launch
 
 private val FILTERS = listOf(

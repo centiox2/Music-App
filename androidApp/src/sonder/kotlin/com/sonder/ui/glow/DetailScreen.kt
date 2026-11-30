@@ -87,8 +87,8 @@ import com.sonder.backend.model.Song
 import com.sonder.backend.model.UiState
 import com.sonder.backend.model.artworkAt
 import com.sonder.backend.model.durationMillis
-import com.music.bitchord.download.DownloadTarget
-import com.music.bitchord.download.Downloads
+import com.sonder.backend.download.DownloadTarget
+import com.sonder.backend.download.Downloads
 
 @Composable
 fun DetailScreen(route: Route.Detail) {

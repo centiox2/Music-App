@@ -18,9 +18,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.music.bitchord.R
-import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.data.settings.ThemeMode
+import com.metrolist.android.R
+import com.sonder.backend.settings.AppSettings
+import com.sonder.backend.settings.ThemeMode
 
 /**
  * The Cover Glow design tokens. Dark is the design's home; light is the

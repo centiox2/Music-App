@@ -11,7 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import com.music.bitchord.playback.contextEntryKey
+import com.sonder.backend.playback.contextEntryKey
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.rounded.Delete
@@ -127,8 +127,7 @@ import com.sonder.backend.lyrics.LyricLine
 import com.sonder.backend.model.LikeStatus
 import com.sonder.backend.model.Song
 import com.sonder.backend.model.artworkAt
-import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.playback.toggleAutoplay
+import com.sonder.backend.settings.AppSettings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -257,7 +256,7 @@ private fun PlayerBackdrop(song: Song) {
     val fixed by GlowPrefs.fixedColor.collectAsStateWithLifecycle()
     val intensity by GlowPrefs.glowIntensity.collectAsStateWithLifecycle()
     val reduce = rememberReduceMotion()
-    val animated by com.music.bitchord.data.PerformanceProfile.animatedBackground.collectAsStateWithLifecycle()
+    val animated by com.sonder.backend.data.PerformanceProfile.animatedBackground.collectAsStateWithLifecycle()
     if (!liquid || !animated) {
         CoverGlow(song.thumbnailUrl, height = 900.dp, intensity = 0.55f)
         return
@@ -936,8 +935,7 @@ private fun LyricsPane(modifier: Modifier) {
             checked = checked,
             positionProvider = {
                 val controller = g.controller
-                (if (com.music.bitchord.playback.cast.CastController.state.value.casting) null else com.music.bitchord.playback.LivePosition.positionMs(controller?.currentMediaItem?.mediaId))
-                    ?: controller?.currentPosition ?: player.position.positionMs
+                controller?.currentPosition ?: player.position.positionMs
             },
             isPlayingProvider = { g.controller?.isPlaying ?: player.isPlaying },
             lyricsOffsetMs = offsetMs.toLong(),
@@ -1016,7 +1014,7 @@ private fun QueuePane(modifier: Modifier) {
     val player = g.player
     val autoplay by AppSettings.autoplay.collectAsStateWithLifecycle()
     val shuffle by AppSettings.shuffleEnabled.collectAsStateWithLifecycle()
-    val snapshot by com.music.bitchord.playback.BoundedContextRequests.snapshot.collectAsStateWithLifecycle()
+    val snapshot by com.sonder.backend.playback.BoundedContextRequests.snapshot.collectAsStateWithLifecycle()
     val queue = player.queue
     val currentIndex = player.queueIndex
     val current = player.song

@@ -3,9 +3,9 @@ package com.sonder.ui.glow
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import androidx.compose.foundation.background
-import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
@@ -72,48 +72,65 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.music.bitchord.data.listentogether.JamInvite
-import com.music.bitchord.data.listentogether.JamInviteLink
-import com.music.bitchord.data.listentogether.ListenTogether
-import com.music.bitchord.data.listentogether.PartyPreview
-import com.music.bitchord.playback.AudioRouting
-import com.music.bitchord.playback.cast.CastController
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Close
+import com.metrolist.android.listentogether.AndroidListenTogetherManager
+import com.metrolist.android.playback.PlayerConnection
+import com.metrolist.shared.cast.CastConnectionStatus
+import com.metrolist.shared.cast.CastProtocol
+import com.metrolist.shared.listentogether.ListenTogetherConnectionState
+import com.metrolist.shared.listentogether.ListenTogetherManager
+import com.metrolist.shared.listentogether.ListenTogetherRoomRole
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.koin.compose.koinInject
+import kotlin.math.roundToInt
 
 private val MEMBER_COLORS = listOf(0xFF9CC9BA, 0xFFF2A341, 0xFFF08CAE, 0xFF8FB3E0, 0xFFC7A6F2)
+
+/** Metrolist's room codes: eight letters and digits, shown as two groups of four. */
+private const val ROOM_CODE_LENGTH = 8
+
+/** A room code from an opened invite link, waiting for the join page. */
+object ListenTogetherInvites {
+    val pending = MutableStateFlow<String?>(null)
+}
+
+/** Metrolist's Listen Together manager, started on first use as Metrolist does. */
+@Composable
+internal fun rememberListenTogether(): ListenTogetherManager {
+    val context = LocalContext.current
+    val connection = koinInject<PlayerConnection>()
+    return remember(connection) { AndroidListenTogetherManager.initialize(context, connection) }
+}
 
 @Composable
 fun DevicesScreen() {
     val g = LocalGlow.current
     val c = Glow.colors
     val context = LocalContext.current
+    val connection = koinInject<PlayerConnection>()
     val audio = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
-    val cast by CastController.state.collectAsStateWithLifecycle()
-    val castVolume by CastController.volume.collectAsStateWithLifecycle()
-    val selected by AudioRouting.selectedId.collectAsStateWithLifecycle()
-    var outputs by remember { mutableStateOf(AudioRouting.outputs(audio)) }
-    LaunchedEffect(selected, cast.connectedName) {
-        while (true) {
-            outputs = AudioRouting.outputs(audio)
-            delay(2000)
-        }
-    }
-    DisposableEffect(Unit) {
-        CastController.ensureStarted(context)
-        val stop = CastController.discover(true)
-        onDispose { stop() }
+    val cast by connection.castState.collectAsStateWithLifecycle()
+    val castDevices by connection.castDevices.collectAsStateWithLifecycle()
+    var output by remember { mutableStateOf(localOutput(audio)) }
+    DisposableEffect(connection) {
+        connection.startCastDiscovery()
+        onDispose { connection.stopCastDiscovery() }
     }
     val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
     var volume by remember { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max) }
-    // Follows the hardware volume keys while the sheet is open.
+    // Follows the hardware volume keys and headphones coming and going while the sheet is open.
     LaunchedEffect(Unit) {
         while (true) {
-            kotlinx.coroutines.delay(400)
+            delay(400)
+            output = localOutput(audio)
             val now = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
             if (kotlin.math.abs(now - volume) > 0.5f / max) volume = now
         }
     }
+    val casting = cast.isConnected || cast.status == CastConnectionStatus.CONNECTING
 
     Box(Modifier.fillMaxSize().background(c.base)) {
         CoverGlow(g.player.song?.thumbnailUrl, height = 800.dp, intensity = 0.45f)
@@ -126,55 +143,43 @@ fun DevicesScreen() {
             TopBar(onBack = { g.devicesOpen = false }, title = "Devices & listening", centered = true, backIcon = Icons.Rounded.KeyboardArrowDown)
             GroupLabel("Playing on")
             GlassCard(Modifier.padding(horizontal = 20.dp)) {
-                outputs.forEachIndexed { i, device ->
-                    val active = !cast.casting && device.isActive
-                    DeviceRow(
-                        name = if (device.kind == AudioRouting.Kind.PHONE) "This phone" else device.name,
-                        detail = when (device.kind) {
-                            AudioRouting.Kind.PHONE -> "Speaker"
-                            AudioRouting.Kind.BLUETOOTH -> "Bluetooth"
-                            AudioRouting.Kind.WIRED -> "Wired"
-                            AudioRouting.Kind.USB -> "USB audio"
-                            AudioRouting.Kind.HDMI -> "HDMI"
-                            AudioRouting.Kind.OTHER -> "Output"
-                        },
-                        icon = when (device.kind) {
-                            AudioRouting.Kind.PHONE -> Icons.Rounded.PhoneAndroid
-                            AudioRouting.Kind.BLUETOOTH, AudioRouting.Kind.WIRED -> Icons.Rounded.Headphones
-                            AudioRouting.Kind.USB -> Icons.Rounded.Usb
-                            else -> Icons.Rounded.Speaker
-                        },
-                        active = active,
-                    ) {
-                        if (cast.casting) CastController.disconnect(resumeHere = true)
-                        AudioRouting.select(if (device.kind == AudioRouting.Kind.PHONE) null else device.id)
-                    }
-                    if (i < outputs.lastIndex || cast.devices.isNotEmpty()) CardDivider()
-                }
-                cast.devices.forEachIndexed { i, device ->
+                DeviceRow(
+                    name = output.first,
+                    detail = output.second,
+                    icon = if (output.third) Icons.Rounded.Headphones else Icons.Rounded.PhoneAndroid,
+                    active = !casting,
+                ) { if (casting) connection.disconnectCast() }
+                castDevices.forEach { device ->
+                    CardDivider()
+                    val current = cast.device?.id == device.id
                     DeviceRow(
                         name = device.name,
                         detail = when {
-                            device.connected -> "Casting"
-                            device.connecting -> "Connecting…"
-                            else -> "Cast"
+                            current && cast.status == CastConnectionStatus.CONNECTED -> "Casting"
+                            current && cast.status == CastConnectionStatus.CONNECTING -> "Connecting…"
+                            else -> device.protocol.label()
                         },
                         icon = Icons.Rounded.Cast,
-                        active = device.connected,
-                    ) {
-                        if (device.connected) CastController.disconnect(resumeHere = true) else CastController.connect(device.id)
-                    }
-                    if (i < cast.devices.lastIndex) CardDivider()
+                        active = current && cast.isConnected,
+                    ) { if (current) connection.disconnectCast() else connection.castTo(device) }
                 }
+            }
+            if (castDevices.isEmpty()) {
+                Text(
+                    "Looking for Chromecast, DLNA and Sonos speakers on this Wi-Fi…",
+                    style = GlowType.secondary,
+                    color = c.textSecondary,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
+                )
             }
             GroupLabel("Volume")
             VolumeBar(
-                value = if (cast.casting) castVolume else volume,
-                label = if (cast.casting) cast.connectedName ?: "Cast device" else "This phone",
+                value = if (cast.isConnected) cast.volume else volume,
+                label = if (cast.isConnected) cast.device?.name ?: "Cast device" else output.first,
                 modifier = Modifier.padding(horizontal = 20.dp),
             ) {
-                if (cast.casting) {
-                    CastController.setVolume(it)
+                if (cast.isConnected) {
+                    connection.setVolume(it)
                 } else {
                     volume = it
                     audio.setStreamVolume(AudioManager.STREAM_MUSIC, (it * max).roundToInt(), 0)
@@ -186,6 +191,31 @@ fun DevicesScreen() {
             Spacer(Modifier.height(30.dp))
         }
     }
+}
+
+/** Where this phone's own audio goes: name, kind, and whether it's headphones. */
+private fun localOutput(audio: AudioManager): Triple<String, String, Boolean> {
+    val outputs = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+    val preferred = listOf(
+        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP to "Bluetooth",
+        AudioDeviceInfo.TYPE_USB_HEADSET to "USB audio",
+        AudioDeviceInfo.TYPE_USB_DEVICE to "USB audio",
+        AudioDeviceInfo.TYPE_WIRED_HEADPHONES to "Wired",
+        AudioDeviceInfo.TYPE_WIRED_HEADSET to "Wired",
+    )
+    for ((type, kind) in preferred) {
+        val device = outputs.firstOrNull { it.type == type } ?: continue
+        val name = device.productName?.toString()?.takeIf { it.isNotBlank() && kind == "Bluetooth" } ?: "Headphones"
+        return Triple(name, kind, true)
+    }
+    return Triple("This phone", "Speaker", false)
+}
+
+private fun CastProtocol.label(): String = when (this) {
+    CastProtocol.GOOGLE_CAST -> "Chromecast"
+    CastProtocol.DLNA -> "DLNA"
+    CastProtocol.SONOS -> "Sonos"
+    CastProtocol.FCAST -> "FCast"
 }
 
 @Composable
@@ -218,13 +248,13 @@ private fun DeviceRow(
 @Composable
 private fun ListenTogetherLink() {
     val g = LocalGlow.current
-    val party by ListenTogether.state.collectAsStateWithLifecycle()
-    val live = party.code != null
+    val inRoom by (AndroidListenTogetherManager.currentManager?.isInRoom ?: MutableStateFlow(false)).collectAsStateWithLifecycle()
+    val room by (AndroidListenTogetherManager.currentManager?.roomState ?: MutableStateFlow(null)).collectAsStateWithLifecycle()
     GlassCard(Modifier.padding(horizontal = 20.dp)) {
         SettingRow(
-            if (live) "Session is live" else "Listen together",
+            if (inRoom) "Session is live" else "Listen together",
             icon = Icons.Rounded.Groups,
-            subtitle = if (live) "${party.members.size} listening" else "Hear the same song as friends, in sync",
+            subtitle = if (inRoom) "${room?.users?.size ?: 1} listening" else "Hear the same song as friends, in sync",
             chevron = true,
         ) {
             g.devicesOpen = false
@@ -247,7 +277,9 @@ fun ListenTogetherScreen() {
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding(),
         ) {
-            TopBar(onBack = { g.pop() }, title = "Listen together", centered = true)
+            TopBar(onBack = { g.pop() }, title = "Listen together", centered = true, actions = {
+                IconTap(Icons.Rounded.Settings, "Listen together settings") { g.push(Route.ListenTogetherSettings) }
+            })
             Text(
                 "Play music with friends, wherever they are. Everyone hears the same song at the same moment, and the host picks what plays.",
                 style = GlowType.bodyRegular.copy(fontSize = 16.sp),
@@ -264,16 +296,21 @@ fun ListenTogetherScreen() {
 private fun ListenTogetherCard() {
     val g = LocalGlow.current
     val c = Glow.colors
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val party by ListenTogether.state.collectAsStateWithLifecycle()
-    val signedIn by g.vm.signedIn.collectAsStateWithLifecycle()
-    var busy by remember { mutableStateOf(false) }
+    val manager = rememberListenTogether()
+    val room by manager.roomState.collectAsStateWithLifecycle()
+    val role by manager.role.collectAsStateWithLifecycle()
+    val me by manager.userId.collectAsStateWithLifecycle()
+    val name by manager.username.collectAsStateWithLifecycle()
+    val connection by manager.connectionState.collectAsStateWithLifecycle()
+    val requesting by manager.roomRequestPending.collectAsStateWithLifecycle()
+    val joinRequests by manager.pendingJoinRequests.collectAsStateWithLifecycle()
+    val suggestions by manager.pendingSuggestions.collectAsStateWithLifecycle()
+    var draftName by remember(name) { mutableStateOf(name) }
 
     GlassCard(Modifier.padding(horizontal = 20.dp)) {
         Column(Modifier.padding(16.dp)) {
-            val code = party.code
-            if (code == null) {
+            val state = room
+            if (state == null) {
                 Text("Start a session", style = GlowType.title, color = c.text)
                 Text(
                     "Everyone hears the same song, in sync. Friends join with a code.",
@@ -281,26 +318,25 @@ private fun ListenTogetherCard() {
                     color = c.textSecondary,
                     modifier = Modifier.padding(top = 4.dp),
                 )
-                party.error?.let { Text(it, style = GlowType.secondary, color = c.danger, modifier = Modifier.padding(top = 8.dp)) }
-                Spacer(Modifier.height(16.dp))
-                if (!signedIn) {
-                    Text("Sign in to start or join a session.", style = GlowType.secondary, color = c.textSecondary)
-                    Spacer(Modifier.height(10.dp))
-                    PillButton("Sign in", Modifier.fillMaxWidth(), height = 48.dp) { g.devicesOpen = false; g.signInOpen = true }
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PillButton(if (busy) "Starting…" else "Start session", Modifier.weight(1f), height = 48.dp, enabled = !busy) {
-                            busy = true
-                            scope.launch {
-                                ListenTogether.createParty().onFailure { g.notify(it.message ?: "Couldn't start a session") }
-                                busy = false
-                            }
-                        }
-                        PillButton("Join", Modifier.weight(1f), primary = false, height = 48.dp) {
-                            g.devicesOpen = false
-                            g.playerOpen = false
-                            g.push(Route.JoinSession)
-                        }
+                if (connection == ListenTogetherConnectionState.ERROR) {
+                    Text("Couldn't reach the Listen Together server", style = GlowType.secondary, color = c.danger, modifier = Modifier.padding(top = 8.dp))
+                }
+                Spacer(Modifier.height(14.dp))
+                GlowTextField(draftName, { draftName = it }, label = "Your name", placeholder = "Shown to everyone in the session")
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PillButton(
+                        if (requesting) "Starting…" else "Start session",
+                        Modifier.weight(1f),
+                        height = 48.dp,
+                        enabled = !requesting && draftName.isNotBlank(),
+                    ) {
+                        manager.setUsername(draftName.trim())
+                        if (!manager.createRoom(draftName.trim())) g.notify("Couldn't start a session")
+                    }
+                    PillButton("Join", Modifier.weight(1f), primary = false, height = 48.dp) {
+                        if (draftName.isNotBlank()) manager.setUsername(draftName.trim())
+                        g.push(Route.JoinSession)
                     }
                 }
                 return@Column
@@ -308,9 +344,14 @@ private fun ListenTogetherCard() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Session is live", style = GlowType.title, color = c.text)
-                    Text("Everyone hears the same song, in sync", style = GlowType.bodyRegular, color = c.textSecondary)
+                    Text(
+                        if (role == ListenTogetherRoomRole.HOST) "You pick what plays" else "The host picks what plays",
+                        style = GlowType.bodyRegular,
+                        color = c.textSecondary,
+                    )
                 }
-                Box(Modifier.size(10.dp).clip(CircleShape).background(Color(0xFF5FD9A6)))
+                val dot = if (connection == ListenTogetherConnectionState.CONNECTED) Color(0xFF5FD9A6) else Color(0xFFF2A341)
+                Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
             }
             Spacer(Modifier.height(14.dp))
             Row(
@@ -320,7 +361,7 @@ private fun ListenTogetherCard() {
                 Column(Modifier.weight(1f)) {
                     Text("Join code", style = GlowType.secondary, color = c.textSecondary)
                     Text(
-                        code.chunked(3).joinToString(" - ").uppercase(),
+                        state.roomCode.chunked(4).joinToString(" - ").uppercase(),
                         style = GlowType.title.copy(fontSize = 24.sp, letterSpacing = 4.sp),
                         color = c.text,
                     )
@@ -330,45 +371,75 @@ private fun ListenTogetherCard() {
                     style = GlowType.body.copy(fontWeight = FontWeight.SemiBold),
                     color = c.text,
                     modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(c.glassStrong).clickable {
-                        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                            .setPrimaryClip(ClipData.newPlainText("Invite", JamInvite.url(code)))
+                        (g.context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                            .setPrimaryClip(ClipData.newPlainText("Invite", manager.roomLink() ?: state.roomCode))
                         g.notify("Invite link copied")
                     }.padding(horizontal = 14.dp, vertical = 10.dp),
                 )
             }
             Spacer(Modifier.height(10.dp))
-            party.members.forEachIndexed { i, member ->
+            state.users.forEachIndexed { i, user ->
                 Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     InitialAvatar(
-                        member.displayName.ifBlank { "?" },
+                        user.username.ifBlank { "?" },
                         size = 40.dp,
-                        imageUrl = member.avatarUrl,
                         background = Color(MEMBER_COLORS[i % MEMBER_COLORS.size]),
                         textColor = Color(0xFF111111),
                     )
                     Spacer(Modifier.width(14.dp))
                     Text(
-                        if (member.memberId == party.you?.memberId) "You" else member.displayName,
+                        if (user.userId == me) "You" else user.username,
                         style = GlowType.body.copy(fontSize = 16.sp),
                         color = c.text,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
                         when {
-                            member.isHost -> "Host"
-                            !member.connected -> "Away"
+                            user.isHost -> "Host"
+                            !user.isConnected -> "Away"
                             else -> "Listening"
                         },
                         style = GlowType.secondary,
                         color = c.textSecondary,
                     )
+                    if (role == ListenTogetherRoomRole.HOST && user.userId != me) {
+                        IconTap(Icons.Rounded.Close, "Remove ${user.username}", size = 34.dp, iconSize = 18.dp) { manager.kickUser(user.userId) }
+                    }
+                }
+            }
+            if (role == ListenTogetherRoomRole.HOST && joinRequests.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Text("Asking to join", style = GlowType.secondary, color = c.textSecondary)
+                joinRequests.forEach { request ->
+                    Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(request.username, style = GlowType.body, color = c.text, modifier = Modifier.weight(1f))
+                        PillButton("Let in", height = 36.dp) { manager.approveJoin(request.userId) }
+                        Spacer(Modifier.width(8.dp))
+                        PillButton("Decline", primary = false, height = 36.dp) { manager.rejectJoin(request.userId) }
+                    }
+                }
+            }
+            if (role == ListenTogetherRoomRole.HOST && suggestions.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Text("Suggested songs", style = GlowType.secondary, color = c.textSecondary)
+                suggestions.forEach { suggestion ->
+                    Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(suggestion.trackInfo.title, style = GlowType.body, color = c.text, maxLines = 1)
+                            Text("${suggestion.trackInfo.artist} · from ${suggestion.fromUsername}", style = GlowType.secondary, color = c.textSecondary, maxLines = 1)
+                        }
+                        IconTap(Icons.Rounded.Check, "Add to queue", size = 34.dp, iconSize = 18.dp) { manager.approveSuggestion(suggestion.id) }
+                        IconTap(Icons.Rounded.Close, "Decline", size = 34.dp, iconSize = 18.dp) { manager.rejectSuggestion(suggestion.id) }
+                    }
                 }
             }
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillButton("Invite friends", Modifier.weight(1f), height = 48.dp) { g.shareUrl("Listen with me", JamInvite.url(code)) }
-                PillButton(if (party.you?.isHost == true) "End session" else "Leave", Modifier.weight(1f), primary = false, height = 48.dp) {
-                    scope.launch { ListenTogether.leaveParty() }
+                PillButton("Invite friends", Modifier.weight(1f), height = 48.dp) {
+                    g.shareUrl("Listen with me", manager.roomLink() ?: state.roomCode)
+                }
+                PillButton(if (role == ListenTogetherRoomRole.HOST) "End session" else "Leave", Modifier.weight(1f), primary = false, height = 48.dp) {
+                    manager.leaveRoom()
                 }
             }
         }
@@ -381,34 +452,33 @@ private fun ListenTogetherCard() {
 fun JoinSessionScreen() {
     val g = LocalGlow.current
     val c = Glow.colors
-    val scope = rememberCoroutineScope()
-    val invite by JamInviteLink.pending.collectAsStateWithLifecycle()
+    val manager = rememberListenTogether()
+    val invite by ListenTogetherInvites.pending.collectAsStateWithLifecycle()
+    val name by manager.username.collectAsStateWithLifecycle()
+    val inRoom by manager.isInRoom.collectAsStateWithLifecycle()
+    val waiting by manager.joinRequestPending.collectAsStateWithLifecycle()
+    val requesting by manager.roomRequestPending.collectAsStateWithLifecycle()
     var field by remember { mutableStateOf(TextFieldValue("")) }
-    var preview by remember { mutableStateOf<PartyPreview?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var joining by remember { mutableStateOf(false) }
+    var draftName by remember(name) { mutableStateOf(name) }
     LaunchedEffect(invite) {
         invite?.let {
-            val code = it.code.filter(Char::isLetterOrDigit).uppercase().take(6)
+            val code = it.filter(Char::isLetterOrDigit).uppercase().take(ROOM_CODE_LENGTH)
             field = TextFieldValue(code, TextRange(code.length))
-            JamInviteLink.handled()
+            ListenTogetherInvites.pending.value = null
+        }
+    }
+    LaunchedEffect(inRoom) {
+        if (inRoom) {
+            g.pop()
+            g.playerOpen = true
         }
     }
     val code = field.text
-    LaunchedEffect(code) {
-        preview = null
-        error = null
-        if (code.length == 6) {
-            ListenTogether.previewParty(code)
-                .onSuccess { preview = it }
-                .onFailure { error = "No session with that code" }
-        }
-    }
 
     Box(Modifier.fillMaxSize().background(c.base)) {
         CoverGlow(null, height = 520.dp, intensity = 0.5f)
-        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            TopBar(onBack = { g.pop() }, title = "Listen together", centered = true)
+        Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
+            TopBar(onBack = { if (waiting) manager.cancelJoinRequest(); g.pop() }, title = "Listen together", centered = true)
             Column(Modifier.padding(horizontal = 20.dp).weight(1f).verticalScroll(rememberScrollState())) {
                 Spacer(Modifier.height(16.dp))
                 Text("Join a session", style = GlowType.display.copy(fontSize = 30.sp), color = c.text)
@@ -424,7 +494,7 @@ fun JoinSessionScreen() {
                 BasicTextField(
                     value = field,
                     onValueChange = { v ->
-                        val clean = v.text.filter(Char::isLetterOrDigit).uppercase().take(6)
+                        val clean = v.text.filter(Char::isLetterOrDigit).uppercase().take(ROOM_CODE_LENGTH)
                         field = TextFieldValue(clean, TextRange(clean.length))
                     },
                     singleLine = true,
@@ -432,66 +502,42 @@ fun JoinSessionScreen() {
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                     decorationBox = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            (0 until 6).forEach { i ->
-                                if (i == 3) {
-                                    Text("-", style = GlowType.title, color = c.textTertiary, modifier = Modifier.padding(horizontal = 6.dp))
+                            (0 until ROOM_CODE_LENGTH).forEach { i ->
+                                if (i == ROOM_CODE_LENGTH / 2) {
+                                    Text("-", style = GlowType.title, color = c.textTertiary, modifier = Modifier.padding(horizontal = 4.dp))
                                 }
-                                val focused = i == code.length.coerceAtMost(5)
+                                val focused = i == code.length.coerceAtMost(ROOM_CODE_LENGTH - 1)
                                 Box(
                                     Modifier
                                         .weight(1f)
-                                        .height(58.dp)
-                                        .padding(horizontal = 3.dp)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .height(52.dp)
+                                        .padding(horizontal = 2.dp)
+                                        .clip(RoundedCornerShape(10.dp))
                                         .background(c.glass)
-                                        .border(1.5.dp, if (focused) c.text else c.divider, RoundedCornerShape(12.dp)),
+                                        .border(1.5.dp, if (focused) c.text else c.divider, RoundedCornerShape(10.dp)),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text(code.getOrNull(i)?.toString() ?: "", style = GlowType.title.copy(fontSize = 24.sp), color = c.text)
+                                    Text(code.getOrNull(i)?.toString() ?: "", style = GlowType.title.copy(fontSize = 20.sp), color = c.text)
                                 }
                             }
                         }
                     },
                 )
                 Spacer(Modifier.height(20.dp))
-                error?.let { Text(it, style = GlowType.secondary, color = c.danger) }
-                preview?.let { p ->
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.glass).padding(16.dp)) {
-                        Text("Session found", style = GlowType.secondary, color = c.textSecondary)
-                        Spacer(Modifier.height(10.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            InitialAvatar(p.hostName, size = 32.dp, background = Color(MEMBER_COLORS[1]), textColor = Color(0xFF111111))
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                "Hosted by ${p.hostName} · ${p.memberCount} listening",
-                                style = GlowType.bodyRegular,
-                                color = c.text.copy(alpha = 0.85f),
-                            )
-                        }
-                        if (p.isFull) Text("This session is full", style = GlowType.secondary, color = c.danger, modifier = Modifier.padding(top = 8.dp))
-                    }
+                GlowTextField(draftName, { draftName = it }, label = "Your name", placeholder = "Shown to everyone in the session")
+                if (waiting) {
+                    Spacer(Modifier.height(14.dp))
+                    Text("Waiting for the host to let you in…", style = GlowType.secondary, color = c.textSecondary)
                 }
             }
             Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 PillButton(
-                    if (joining) "Joining…" else "Join session",
+                    if (requesting || waiting) "Joining…" else "Join session",
                     Modifier.fillMaxWidth(),
-                    enabled = code.length == 6 && !joining && preview?.isFull != true,
+                    enabled = code.length == ROOM_CODE_LENGTH && draftName.isNotBlank() && !requesting && !waiting,
                 ) {
-                    if (!ListenTogether.canJoin()) {
-                        g.signInOpen = true
-                        return@PillButton
-                    }
-                    joining = true
-                    scope.launch {
-                        ListenTogether.joinParty(code)
-                            .onSuccess {
-                                g.pop()
-                                g.playerOpen = true
-                            }
-                            .onFailure { error = it.message ?: "Couldn't join" }
-                        joining = false
-                    }
+                    manager.setUsername(draftName.trim())
+                    if (!manager.joinRoom(code, draftName.trim())) g.notify("Couldn't join")
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
@@ -501,6 +547,53 @@ fun JoinSessionScreen() {
                     textAlign = TextAlign.Center,
                 )
             }
+        }
+    }
+}
+
+// ---- Listen together settings ----
+
+@Composable
+fun ListenTogetherSettingsPage() {
+    val c = Glow.colors
+    val manager = rememberListenTogether()
+    val name by manager.username.collectAsStateWithLifecycle()
+    val server by manager.serverUrl.collectAsStateWithLifecycle()
+    val autoJoin by manager.autoApproveJoinRequests.collectAsStateWithLifecycle()
+    val autoSuggest by manager.autoApproveSongSuggestions.collectAsStateWithLifecycle()
+    val syncVolume by manager.syncHostVolume.collectAsStateWithLifecycle()
+    val blocked by manager.blockedUsernames.collectAsStateWithLifecycle()
+    var draftName by remember(name) { mutableStateOf(name) }
+    var draftServer by remember(server) { mutableStateOf(server) }
+    SettingsPage("Listen together") {
+        GroupLabel("You")
+        Column(Modifier.padding(horizontal = 20.dp)) {
+            GlowTextField(draftName, { draftName = it; if (it.isNotBlank()) manager.setUsername(it.trim()) }, label = "Your name")
+        }
+        GroupLabel("When you host")
+        GlassCard(Modifier.padding(horizontal = 20.dp)) {
+            SwitchRow("Let people in automatically", autoJoin, manager::setAutoApproveJoinRequests, subtitle = "Otherwise you approve each one")
+            CardDivider()
+            SwitchRow("Add suggestions automatically", autoSuggest, manager::setAutoApproveSongSuggestions, subtitle = "Songs friends suggest go straight into the queue")
+            CardDivider()
+            SwitchRow("Sync your volume", syncVolume, manager::setSyncHostVolume, subtitle = "Guests follow the host's volume")
+        }
+        GroupLabel("Server")
+        Column(Modifier.padding(horizontal = 20.dp)) {
+            GlowTextField(draftServer, { draftServer = it }, label = "Server address", placeholder = "wss://…")
+            Spacer(Modifier.height(10.dp))
+            PillButton("Use this server", Modifier.fillMaxWidth(), primary = false, height = 44.dp, enabled = draftServer.isNotBlank() && draftServer != server) {
+                manager.setServerUrl(draftServer.trim())
+            }
+        }
+        if (blocked.isNotEmpty()) {
+            GroupLabel("Blocked")
+            Text(
+                blocked.sorted().joinToString(", "),
+                style = GlowType.bodyRegular,
+                color = c.textSecondary,
+                modifier = Modifier.padding(horizontal = 22.dp),
+            )
         }
     }
 }

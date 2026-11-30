@@ -86,25 +86,23 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.music.bitchord.data.PlayHistory
-import com.music.bitchord.data.innertube.InnertubeParser
-import com.music.bitchord.data.listentogether.JamInviteLink
+import com.sonder.backend.data.PlayHistory
 import com.sonder.backend.model.PlaybackSourceType
 import com.sonder.backend.model.SearchFilter
 import com.sonder.backend.model.SearchResult
 import com.sonder.backend.model.ShelfItem
 import com.sonder.backend.model.Song
 import com.sonder.backend.model.durationMillis
-import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.data.YtMusicRepository
-import com.music.bitchord.playback.LinkRequest
-import com.music.bitchord.playback.MusicLink
-import com.music.bitchord.playback.PlaybackActions
-import com.music.bitchord.playback.PlayerDeepLink
-import com.music.bitchord.playback.QueueSource
-import com.music.bitchord.playback.rememberMediaController
-import com.music.bitchord.playback.rememberPlayerState
-import com.music.bitchord.ui.MainViewModel
+import com.sonder.backend.settings.AppSettings
+import com.sonder.backend.YtMusicRepository
+import com.sonder.backend.links.LinkRequest
+import com.sonder.backend.links.MusicLink
+import com.sonder.backend.playback.PlaybackActions
+import com.sonder.backend.links.PlayerDeepLink
+import com.sonder.backend.playback.QueueSource
+import com.sonder.backend.playback.rememberMediaController
+import com.sonder.backend.playback.rememberPlayerState
+import com.sonder.backend.MainViewModel
 import kotlinx.coroutines.delay
 
 /** Height reserved under page content for the mini player and the tab bar. */
@@ -114,16 +112,19 @@ val BottomChrome = 168.dp
 fun GlowApp(
     vm: MainViewModel = viewModel(),
     /** Stands in for the live player in screenshot tests, where no service runs. */
-    playerOverride: com.music.bitchord.playback.PlayerState? = null,
+    playerOverride: com.sonder.backend.playback.PlayerState? = null,
     /** Opens straight on this page; screenshot tests use it to skip navigating there. */
     startRoute: Route? = null,
 ) {
     val context = LocalContext.current
     remember(context) {
         GlowPrefs.init(context)
+        com.sonder.backend.settings.AppSettings.init(context)
+        com.sonder.backend.download.Downloads.init(context)
+        com.sonder.backend.data.LocalPlaylistStore.init(context)
         PlayHistory.init(context)
         LikedSongsCache.init(context)
-        com.music.bitchord.data.PlaylistCovers.init(context)
+        com.sonder.backend.data.PlaylistCovers.init(context)
     }
     val scope = rememberCoroutineScope()
     val controller = rememberMediaController()
@@ -165,7 +166,7 @@ private fun GlowRoot(state: GlowState) {
     // If the app closed unexpectedly last time, say so once and offer the report.
     LaunchedEffect(Unit) {
         val crash = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            com.music.bitchord.data.AppLog.takeUnseenCrash(context)
+            com.sonder.backend.data.AppLog.takeUnseenCrash(context)
         } ?: return@LaunchedEffect
         state.notify(
             "Sonder closed unexpectedly last time",
@@ -216,10 +217,11 @@ private fun GlowRoot(state: GlowState) {
             PlayerDeepLink.handled()
         }
     }
-    val invite by JamInviteLink.pending.collectAsStateWithLifecycle()
+    val invite by ListenTogetherInvites.pending.collectAsStateWithLifecycle()
     LaunchedEffect(invite) {
-        if (invite != null) {
+        if (invite != null && state.top != Route.JoinSession) {
             state.playerOpen = false
+            state.devicesOpen = false
             state.push(Route.JoinSession)
         }
     }
@@ -255,22 +257,10 @@ private fun GlowRoot(state: GlowState) {
                     vm.searchFor(request.query)
                 }
             }
-            LinkRequest.Resume -> if (session.mediaItemCount > 0) session.play()
+            LinkRequest.Resume -> session.play()
             // A file opened from a file manager ("Open with").
             is LinkRequest.LocalFile -> {
-                runCatching {
-                    appContext.contentResolver.takePersistableUriPermission(
-                        request.uri,
-                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                    )
-                }
-                val song = com.music.bitchord.data.LocalMediaRepository.songFromUri(appContext, request.uri)
-                state.actions.playFrom(
-                    listOf(song),
-                    0,
-                    QueueSource("Opened file", PlaybackSourceType.SHARED_LINK, song.localUri),
-                )
-                state.playerOpen = true
+                state.notify("Sonder plays from YouTube Music; opening files isn't supported")
             }
         }
         MusicLink.handled()
@@ -372,8 +362,8 @@ private fun GlowRoot(state: GlowState) {
                     Route.Liked -> LikedSongsScreen()
                     Route.Downloads -> DownloadsScreen()
                     Route.History -> HistoryScreen()
-                    Route.Statistics -> StatisticsScreen()
-                    is Route.StatsList -> StatsListScreen(route)
+                    is Route.MetroSettings -> MetroSettingsScreen(route.page)
+                    Route.ListenTogetherSettings -> ListenTogetherSettingsPage()
                     Route.Settings -> SettingsScreen()
                     Route.SettingsTheme -> ThemeScreen()
                     Route.SettingsLyrics -> LyricsSourcesScreen()
@@ -400,8 +390,8 @@ private fun GlowRoot(state: GlowState) {
             Route.Settings, Route.SettingsTheme, Route.SettingsLyrics, Route.SettingsStorage,
             Route.SettingsLastFm, Route.SettingsPlayback, Route.Equalizer, Route.JoinSession,
             Route.SettingsTranslation, Route.SettingsPlaybackOptions, Route.SettingsPrivacy, Route.SettingsBackup,
-            Route.SettingsLogs, Route.SettingsPerformance,
-        ) || state.top is Route.EditPlaylist || state.top is Route.LogView || state.top is Route.Discography
+            Route.SettingsLogs, Route.SettingsPerformance, Route.ListenTogetherSettings,
+        ) || state.top is Route.MetroSettings || state.top is Route.EditPlaylist || state.top is Route.LogView || state.top is Route.Discography
         if (!chromeHidden) {
             Column(
                 Modifier
@@ -417,7 +407,7 @@ private fun GlowRoot(state: GlowState) {
                 ToastHost(state)
                 // Offline: a slim card above the mini player on every page (Home shows its own
                 // banner with Retry, so not there).
-                val online by com.music.bitchord.data.Connectivity.online.collectAsStateWithLifecycle()
+                val online by com.sonder.backend.data.Connectivity.online.collectAsStateWithLifecycle()
                 AnimatedVisibility(
                     visible = !online && !(state.tab == 0 && state.stack.isEmpty()),
                     enter = expandVertically() + fadeIn(),
@@ -507,7 +497,7 @@ private fun GlowRoot(state: GlowState) {
             SignInFlow(
                 onFinished = { state.switchChannelOpen = false },
                 closable = true,
-                mode = com.music.bitchord.auth.WebSessionMode.SWITCH_CHANNEL,
+                switchChannel = true,
             )
         } else if (promptShown) {
             val promptFocus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -649,7 +639,7 @@ private fun MiniPlayer(state: GlowState) {
                             if (dragY.value > size.height * 0.9f) {
                                 haptic()
                                 dragY.animateTo(size.height * 2.5f, tween(180))
-                                com.music.bitchord.data.AppLog.event("Mini player swiped away: stopping and clearing the queue")
+                                com.sonder.backend.data.AppLog.event("Mini player swiped away: stopping and clearing the queue")
                                 state.controller?.let { it.stop(); it.clearMediaItems() }
                                 dragY.snapTo(0f)
                             } else {
@@ -777,7 +767,7 @@ private fun MiniPlayer(state: GlowState) {
  * position report redraws two dp of line instead of rebuilding the whole mini player.
  */
 @Composable
-private fun MiniProgress(player: com.music.bitchord.playback.PlayerState, color: androidx.compose.ui.graphics.Color) {
+private fun MiniProgress(player: com.sonder.backend.playback.PlayerState, color: androidx.compose.ui.graphics.Color) {
     val progress = if (player.durationMs > 0) player.position.positionMs.toFloat() / player.durationMs else 0f
     val animated = animateFloatAsState(progress.coerceIn(0f, 1f), tween(300), label = "miniProgress")
     Box(
@@ -895,7 +885,7 @@ fun pageContentPadding(top: androidx.compose.ui.unit.Dp = 0.dp): PaddingValues {
     val hasSong = g.player.song != null
     val tabs = if (g.wide) 72.dp else 0.dp
     // Room for the offline card too, so a list's last row can scroll clear of it.
-    val online by com.music.bitchord.data.Connectivity.online.collectAsStateWithLifecycle()
+    val online by com.sonder.backend.data.Connectivity.online.collectAsStateWithLifecycle()
     val offlineCard = if (online) 0.dp else 50.dp
     return PaddingValues(top = top, bottom = (if (hasSong) BottomChrome + 20.dp else 110.dp) - tabs + offlineCard)
 }
@@ -905,7 +895,7 @@ fun ShelfItem.asSong(): Song? = videoId?.let {
     Song(
         videoId = it,
         title = title,
-        artist = InnertubeParser.artistFromSubtitle(subtitle),
+        artist = subtitle.substringBefore(" • "),
         thumbnailUrl = thumbnailUrl,
     )
 }

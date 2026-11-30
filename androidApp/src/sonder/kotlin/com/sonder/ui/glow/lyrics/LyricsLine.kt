@@ -66,7 +66,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
-import com.music.bitchord.R
+import com.metrolist.android.R
 import com.sonder.ui.glow.Inter
 import kotlinx.coroutines.isActive
 import kotlin.math.PI
@@ -133,7 +133,7 @@ internal fun LyricsLine(
 ) {
     // Settings → Performance → Blur other lines: lines away from the sung one go soft, more the
     // further they are, and sharpen while the listener scrolls by hand (or for unsynced lyrics).
-    val blurOn by com.music.bitchord.data.PerformanceProfile.lyricsBlur.collectAsStateWithLifecycle()
+    val blurOn by com.sonder.backend.data.PerformanceProfile.lyricsBlur.collectAsStateWithLifecycle()
     val distance = if (displayedCurrentLineIndex >= 0) abs(index - displayedCurrentLineIndex) else 0
     val blurTarget = if (!blurOn || !isSynced || isActiveLine || !isAutoScrollEnabled || distance == 0 || isSelectionModeActive) {
         0.dp
@@ -219,7 +219,7 @@ internal fun LyricsLine(
                     }
                 }
 
-                val wordByWord by com.music.bitchord.data.PerformanceProfile.wordLyrics.collectAsStateWithLifecycle()
+                val wordByWord by com.sonder.backend.data.PerformanceProfile.wordLyrics.collectAsStateWithLifecycle()
                 if (wordByWord && isSynced && (isActiveLine || abs(index - displayedCurrentLineIndex) <= 3)) {
                     WordLevelLyrics(
                         mainText = mainText,

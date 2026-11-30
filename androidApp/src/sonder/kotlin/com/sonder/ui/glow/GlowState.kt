@@ -1,5 +1,7 @@
 package com.sonder.ui.glow
 
+import com.metrolist.shared.ui.settings.SettingsPageId
+
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Stable
@@ -9,17 +11,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.media3.common.Player
-import androidx.media3.session.MediaController
+import com.sonder.backend.playback.MediaController
 import com.sonder.backend.model.BrowseType
 import com.sonder.backend.model.MoodGenre
 import com.sonder.backend.model.PlaybackSourceType
 import com.sonder.backend.model.Song
 import com.sonder.backend.model.UserPlaylist
-import com.music.bitchord.playback.PlaybackActions
-import com.music.bitchord.playback.PlayerState
-import com.music.bitchord.playback.QueueSource
-import com.music.bitchord.playback.toggleShuffle
-import com.music.bitchord.ui.MainViewModel
+import com.sonder.backend.playback.PlaybackActions
+import com.sonder.backend.playback.PlayerState
+import com.sonder.backend.playback.QueueSource
+import com.sonder.backend.MainViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.debounce
@@ -34,8 +35,8 @@ sealed interface Route {
     data object Liked : Route
     data object Downloads : Route
     data object History : Route
-    data object Statistics : Route
-    data class StatsList(val kind: StatsListKind, val period: Int) : Route
+    data class MetroSettings(val page: SettingsPageId) : Route
+    data object ListenTogetherSettings : Route
     data object Settings : Route
     data object SettingsTheme : Route
     data object SettingsLyrics : Route
@@ -150,12 +151,12 @@ class GlowState(
     fun push(route: Route) {
         // Opening the page that's already showing does nothing (and two copies would share saved state).
         if (stack.lastOrNull() == route) return
-        com.music.bitchord.data.AppLog.event("Open ${route.logName()}")
+        com.sonder.backend.data.AppLog.event("Open ${route.logName()}")
         stack.add(route)
     }
 
     fun selectTab(index: Int) {
-        com.music.bitchord.data.AppLog.event("Tab $index")
+        com.sonder.backend.data.AppLog.event("Tab $index")
         if (tab == index) {
             popToRoot()
         } else {
@@ -236,15 +237,15 @@ class GlowState(
      */
     fun withSongsOf(browseId: String, title: String, block: (List<Song>) -> Unit) {
         scope.launch {
-            val online = com.music.bitchord.data.YtMusicRepository.allSongs(browseId).getOrNull().orEmpty()
+            val online = com.sonder.backend.YtMusicRepository.allSongs(browseId).getOrNull().orEmpty()
             val songs = online.ifEmpty {
-                val ids = com.music.bitchord.download.Downloads.collections.value.let { c ->
+                val ids = com.sonder.backend.download.Downloads.collections.value.let { c ->
                     (c[browseId] ?: c[browseId.removePrefix("VL")] ?: c["VL$browseId"])?.videoIds
                 }.orEmpty()
                 if (ids.isEmpty()) {
                     emptyList()
                 } else {
-                    val byId = com.music.bitchord.download.Downloads.getDownloadedSongs(context).associateBy { it.videoId }
+                    val byId = com.sonder.backend.download.Downloads.getDownloadedSongs(context).associateBy { it.videoId }
                     ids.mapNotNull(byId::get)
                 }
             }
@@ -256,7 +257,7 @@ class GlowState(
     fun openArtistRef(artist: com.sonder.backend.model.ArtistRef) {
         artist.browseId?.let { return openArtist(it, artist.name) }
         scope.launch {
-            val id = com.music.bitchord.data.YtMusicRepository.findArtistPageId(artist.name).getOrNull()
+            val id = com.sonder.backend.YtMusicRepository.findArtistPageId(artist.name).getOrNull()
             if (id != null) openArtist(id, artist.name) else notify("Couldn't find ${artist.name}'s page")
         }
     }
@@ -265,7 +266,7 @@ class GlowState(
         song.artistId?.let { return openArtist(it, song.artist) }
         scope.launch {
             val id = links(song)?.artistId
-                ?: com.music.bitchord.data.YtMusicRepository.findArtistPageId(song.artist.substringBefore(",").substringBefore(" & ").trim()).getOrNull()
+                ?: com.sonder.backend.YtMusicRepository.findArtistPageId(song.artist.substringBefore(",").substringBefore(" & ").trim()).getOrNull()
             if (id != null) openArtist(id, song.artist) else notify("Couldn't find ${song.artist}'s page")
         }
     }
@@ -276,7 +277,7 @@ class GlowState(
         vm.toggleLike(song.videoId)
         if (nowLiked) LikedSongsCache.liked(song)
         // Settings → Storage → Download songs you like.
-        if (nowLiked && GlowPrefs.downloadLiked.value && song.videoId !in com.music.bitchord.download.Downloads.saved.value) {
+        if (nowLiked && GlowPrefs.downloadLiked.value && song.videoId !in com.sonder.backend.download.Downloads.saved.value) {
             if (actions.download(listOf(song))) notify("Liked and downloading")
         }
     }
@@ -288,13 +289,13 @@ class GlowState(
      */
     fun syncAccount(quiet: Boolean = false) {
         if (!vm.signedIn.value) return
-        vm.refresh(com.music.bitchord.ui.MainViewModel.Feed.LIBRARY)
+        vm.refresh(com.sonder.backend.MainViewModel.Feed.LIBRARY)
         vm.loadPlaylists()
         GlowPrefs.setLastSync(System.currentTimeMillis())
         scope.launch {
             // The full liked list is many pages; a background sync leaves it for when Library opens.
             if (!quiet || LikedSongsCache.songs.value != null) {
-                com.music.bitchord.data.YtMusicRepository.allSongs(com.music.bitchord.data.YtMusicRepository.LIKED_MUSIC).onSuccess {
+                com.sonder.backend.YtMusicRepository.allSongs(com.sonder.backend.YtMusicRepository.LIKED_MUSIC).onSuccess {
                     LikedSongsCache.songs.value = it
                     LikedSongsCache.refreshedThisSession = true
                     LikedSongsCache.complete.value = true
@@ -307,7 +308,7 @@ class GlowState(
     private val linkCache = HashMap<String, Song>()
 
     private suspend fun links(song: Song): Song? =
-        linkCache[song.videoId] ?: com.music.bitchord.data.YtMusicRepository.trackLinks(song.videoId).getOrNull()?.also { linkCache[song.videoId] = it }
+        linkCache[song.videoId] ?: com.sonder.backend.YtMusicRepository.trackLinks(song.videoId).getOrNull()?.also { linkCache[song.videoId] = it }
 
     fun openMood(item: MoodGenre) {
         vm.openMoodGenre(item)
@@ -328,7 +329,7 @@ class GlowState(
     fun toggleIfCurrent(song: Song?): Boolean {
         val current = player.song ?: return false
         if (song == null || song.videoId != current.videoId) return false
-        com.music.bitchord.data.AppLog.event("Tapped the playing song: ${if (player.isPlaying) "pause" else "resume"}")
+        com.sonder.backend.data.AppLog.event("Tapped the playing song: ${if (player.isPlaying) "pause" else "resume"}")
         actions.togglePlayPause()
         return true
     }
@@ -354,7 +355,7 @@ class GlowState(
     }
 
     fun openSongMenu(song: Song, fromPlayer: Boolean = false, playlist: String? = null) {
-        com.music.bitchord.data.AppLog.event("Song menu: ${song.title} (${song.videoId})")
+        com.sonder.backend.data.AppLog.event("Song menu: ${song.title} (${song.videoId})")
         songMenuFromPlayer = fromPlayer
         songMenuPlaylist = playlist
         songMenu = song
@@ -436,7 +437,7 @@ private fun Route.logName(): String = when (this) {
     is Route.Discography -> "Discography $browseId"
     is Route.Mood -> "Mood $title"
     is Route.EditPlaylist -> "EditPlaylist $browseId"
-    is Route.StatsList -> "StatsList $kind"
+    is Route.MetroSettings -> "MetroSettings $page"
     else -> this::class.simpleName ?: toString()
 }
 
@@ -470,13 +471,13 @@ object LikedSongsCache {
         val app = context.applicationContext
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
         scope.launch {
-            val saved = com.music.bitchord.data.LibrarySnapshot.loadLiked(app)
+            val saved = com.sonder.backend.data.LibrarySnapshot.loadLiked(app)
             if (saved != null && songs.value == null) {
                 songs.value = saved
                 complete.value = true
             }
             songs.debounce(1_000).collect { list ->
-                if (list != null) com.music.bitchord.data.LibrarySnapshot.saveLiked(app, list)
+                if (list != null) com.sonder.backend.data.LibrarySnapshot.saveLiked(app, list)
             }
         }
     }

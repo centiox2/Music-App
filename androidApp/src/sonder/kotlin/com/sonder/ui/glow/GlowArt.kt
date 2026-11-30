@@ -42,7 +42,7 @@ fun artCandidates(url: String?, px: Int): List<String> {
     if (url == null) return emptyList()
     val id = youTubeVideoId(url) ?: return listOfNotNull(url.artworkAt(px))
     val base = "https://i.ytimg.com/vi/$id/"
-    val hd = com.music.bitchord.data.PerformanceProfile.hdThumbnails.value || px > 200
+    val hd = com.sonder.backend.data.PerformanceProfile.hdThumbnails.value || px > 200
     return if (hd) {
         listOf(base + "maxresdefault.jpg", base + "hq720.jpg", base + "sddefault.jpg", base + "hqdefault.jpg")
     } else {
@@ -70,7 +70,7 @@ fun glowImageRequest(
     .apply {
         if (square && data != null && youTubeVideoId(data) != null) transformations(VideoSquareCrop)
         // Settings → Performance → Image fade-in.
-        if (!com.music.bitchord.data.PerformanceProfile.imageFade.value) crossfade(false)
+        if (!com.sonder.backend.data.PerformanceProfile.imageFade.value) crossfade(false)
         configure()
     }
     .build()
@@ -86,8 +86,8 @@ fun ArtImage(
     /** Square the picture (video frames lose their bars and sides). False for wide cards. */
     square: Boolean = true,
 ) {
-    val hdSetting by com.music.bitchord.data.PerformanceProfile.hdThumbnails.collectAsStateWithLifecycle()
-    val fade by com.music.bitchord.data.PerformanceProfile.imageFade.collectAsStateWithLifecycle()
+    val hdSetting by com.sonder.backend.data.PerformanceProfile.hdThumbnails.collectAsStateWithLifecycle()
+    val fade by com.sonder.backend.data.PerformanceProfile.imageFade.collectAsStateWithLifecycle()
     val candidates = remember(url, px, hdSetting) { artCandidates(url, px) }
     var index by remember(candidates) { mutableIntStateOf(0) }
     val context = LocalPlatformContext.current
@@ -197,7 +197,7 @@ object VideoSquareCrop : Transformation() {
  */
 fun Modifier.coverShadow(cornerRadius: Dp, weight: Float = 1f): Modifier = composed {
     val strength by GlowPrefs.coverShadow.collectAsStateWithLifecycle()
-    val shadows by com.music.bitchord.data.PerformanceProfile.coverShadows.collectAsStateWithLifecycle()
+    val shadows by com.sonder.backend.data.PerformanceProfile.coverShadows.collectAsStateWithLifecycle()
     if (!shadows) return@composed this
     val elevation = 22.dp * strength * weight
     if (elevation <= 0.5.dp) return@composed this

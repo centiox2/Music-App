@@ -28,7 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
-import com.music.bitchord.download.DownloadTarget
+import com.sonder.backend.download.DownloadTarget
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.BookmarkRemove
@@ -74,8 +74,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.music.bitchord.data.PlayHistory
-import com.music.bitchord.data.YtMusicRepository
+import com.sonder.backend.data.PlayHistory
+import com.sonder.backend.YtMusicRepository
 import com.sonder.backend.model.BrowseType
 import com.sonder.backend.model.HomeShelf
 import com.sonder.backend.model.LikeStatus
@@ -84,10 +84,10 @@ import com.sonder.backend.model.ShelfItem
 import com.sonder.backend.model.Song
 import com.sonder.backend.model.UiState
 import com.sonder.backend.model.durationMillis
-import com.music.bitchord.download.DownloadProgress
-import com.music.bitchord.download.DownloadSession
-import com.music.bitchord.download.Downloads
-import com.music.bitchord.ui.MainViewModel
+import com.sonder.backend.download.DownloadProgress
+import com.sonder.backend.download.DownloadSession
+import com.sonder.backend.download.Downloads
+import com.sonder.backend.MainViewModel
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -148,9 +148,6 @@ fun LibraryScreen() {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = pageContentPadding()) {
             item {
                 PageHeader("Library") {
-                    GlassCircle(onClick = { g.push(Route.Statistics) }) {
-                        Icon(Icons.Rounded.BarChart, "Statistics", tint = c.text, modifier = Modifier.size(21.dp))
-                    }
                     GlassCircle(onClick = { g.push(Route.History) }) {
                         Icon(Icons.Rounded.History, "History", tint = c.text, modifier = Modifier.size(21.dp))
                     }
@@ -290,7 +287,7 @@ private fun rememberPlaylistsView(shelves: List<HomeShelf>, filter: Int): Playli
     val collections by Downloads.collections.collectAsStateWithLifecycle()
     val sortIndex by GlowPrefs.playlistSort.collectAsStateWithLifecycle()
     val pinnedIds by GlowPrefs.pinnedPlaylists.collectAsStateWithLifecycle()
-    val covers by com.music.bitchord.data.PlaylistCovers.local.collectAsStateWithLifecycle()
+    val covers by com.sonder.backend.data.PlaylistCovers.local.collectAsStateWithLifecycle()
     return remember(shelves, filter, saved, collections, sortIndex, pinnedIds, covers) {
         val sort = PlaylistSort.entries.getOrElse(sortIndex) { PlaylistSort.RECENT }
         val playlists = shelves.firstOrNull { it.title == YtMusicRepository.PLAYLISTS_SHELF }?.items.orEmpty()
@@ -452,7 +449,7 @@ private fun PlaylistRow(g: GlowState, item: ShelfItem, view: PlaylistsView, onMe
             .padding(start = 20.dp, end = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Cover(com.music.bitchord.data.PlaylistCovers.coverFor(item, view.covers), size = 52.dp)
+        Cover(com.sonder.backend.data.PlaylistCovers.coverFor(item, view.covers), size = 52.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             GlowText(item.title, GlowType.body, maxLines = 1)
@@ -478,7 +475,7 @@ private fun PlaylistRow(g: GlowState, item: ShelfItem, view: PlaylistsView, onMe
 private fun PlaylistTile(g: GlowState, item: ShelfItem, view: PlaylistsView, modifier: Modifier, onMenu: () -> Unit) {
     val c = Glow.colors
     Column(modifier.clip(RoundedCornerShape(10.dp)).clickable { g.openShelfItem(item, "Library") }) {
-        SquareCover(com.music.bitchord.data.PlaylistCovers.coverFor(item, view.covers), radius = 10.dp, downloaded = view.downloaded(item))
+        SquareCover(com.sonder.backend.data.PlaylistCovers.coverFor(item, view.covers), radius = 10.dp, downloaded = view.downloaded(item))
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -538,7 +535,7 @@ private fun CollectionMenuSheet(item: ShelfItem, kind: LibraryItemKind, onDismis
     val g = LocalGlow.current
     val c = Glow.colors
     val pinnedIds by GlowPrefs.pinnedPlaylists.collectAsStateWithLifecycle()
-    val covers by com.music.bitchord.data.PlaylistCovers.local.collectAsStateWithLifecycle()
+    val covers by com.sonder.backend.data.PlaylistCovers.local.collectAsStateWithLifecycle()
     val saved by Downloads.saved.collectAsStateWithLifecycle()
     val collections by Downloads.collections.collectAsStateWithLifecycle()
     val id = item.browseId
@@ -552,7 +549,7 @@ private fun CollectionMenuSheet(item: ShelfItem, kind: LibraryItemKind, onDismis
     GlowSheet(onDismiss) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Cover(
-                com.music.bitchord.data.PlaylistCovers.coverFor(item, covers),
+                com.sonder.backend.data.PlaylistCovers.coverFor(item, covers),
                 size = 52.dp,
                 shape = if (kind == LibraryItemKind.ARTIST) CircleShape else RoundedCornerShape(8.dp),
             )

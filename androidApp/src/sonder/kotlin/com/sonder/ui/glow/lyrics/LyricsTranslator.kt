@@ -10,10 +10,10 @@ package com.sonder.ui.glow.lyrics
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.music.bitchord.data.Http
+import com.sonder.backend.data.Http
 import com.sonder.backend.lyrics.LyricLine
-import com.music.bitchord.data.lyrics.LyricsTranslation
-import com.music.bitchord.data.settings.AppSettings
+import com.sonder.backend.lyrics.LyricsTranslation
+import com.sonder.backend.settings.AppSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

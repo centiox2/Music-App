@@ -47,8 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.music.bitchord.auth.WebSessionMode
-import com.music.bitchord.auth.YtMusicLoginScreen
+import com.metrolist.android.ui.screens.LoginScreen
 import com.sonder.backend.model.UiState
 
 /**
@@ -56,14 +55,14 @@ import com.sonder.backend.model.UiState
  * own sign-in page in a WebView, and the error card if it doesn't finish.
  */
 @Composable
-fun SignInFlow(onFinished: () -> Unit, closable: Boolean, mode: WebSessionMode = WebSessionMode.SIGN_IN) {
+fun SignInFlow(onFinished: () -> Unit, closable: Boolean, switchChannel: Boolean = false) {
     val g = LocalGlow.current
-    var stage by remember { mutableStateOf(if (mode == WebSessionMode.SWITCH_CHANNEL) 1 else 0) }
+    var stage by remember { mutableStateOf(if (switchChannel) 1 else 0) }
     var failure by remember { mutableStateOf<String?>(null) }
     BackHandler {
         when {
-            stage == 1 && mode == WebSessionMode.SIGN_IN -> stage = 0
-            closable || mode == WebSessionMode.SWITCH_CHANNEL -> onFinished()
+            stage == 1 && !switchChannel -> stage = 0
+            closable || switchChannel -> onFinished()
             else -> Unit
         }
     }
@@ -79,8 +78,8 @@ fun SignInFlow(onFinished: () -> Unit, closable: Boolean, mode: WebSessionMode =
     when (stage) {
         0 -> Welcome(onSignIn = { stage = 1 }, onSkip = onFinished, closable = closable)
         else -> WebSignIn(
-            mode = mode,
-            onClose = { if (mode == WebSessionMode.SIGN_IN) stage = 0 else onFinished() },
+            switchChannel = switchChannel,
+            onClose = { if (!switchChannel) stage = 0 else onFinished() },
             onDone = onFinished,
             onFailed = { failure = it },
         )
@@ -161,91 +160,28 @@ private fun CoverTile(url: String?, fallback: Color) {
     }
 }
 
+/**
+ * Google's own sign-in page, through Metrolist's sign-in screen: it captures
+ * the session, lets an account with several channels pick one, and stores the
+ * credentials where Metrolist's YouTube client reads them.
+ */
 @Composable
-private fun WebSignIn(mode: WebSessionMode, onClose: () -> Unit, onDone: () -> Unit, onFailed: (String) -> Unit) {
+private fun WebSignIn(switchChannel: Boolean, onClose: () -> Unit, onDone: () -> Unit, onFailed: (String) -> Unit) {
     val g = LocalGlow.current
-    val vm = g.vm
     val c = Glow.colors
-    val accounts by vm.googleAccounts.collectAsStateWithLifecycle()
-    val activeAccountId by vm.activeAccountId.collectAsStateWithLifecycle()
-    var captureRequest by remember { mutableIntStateOf(0) }
-    var pageReady by remember { mutableStateOf(false) }
-    var confirming by remember { mutableStateOf(false) }
-    // A TV remote can't get out of the YouTube page once its search field has focus, so "Use this"
-    // was unreachable. With a remote, the session is taken by itself as soon as YouTube Music has
-    // loaded signed in; the channel is then chosen in the app's own list (ChannelPicker.kt).
-    val remote = androidx.compose.ui.platform.LocalInputModeManager.current.inputMode ==
-        androidx.compose.ui.input.InputMode.Keyboard
-    val useThisFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-    androidx.compose.runtime.LaunchedEffect(pageReady, remote) {
-        if (!pageReady || !remote || confirming) return@LaunchedEffect
-        if (mode == WebSessionMode.SIGN_IN) {
-            kotlinx.coroutines.delay(1200)
-            if (pageReady && !confirming) {
-                confirming = true
-                captureRequest++
-            }
-        } else {
-            // Picking a channel on the page: put the remote on "Use this" once it's there.
-            kotlinx.coroutines.delay(600)
-            runCatching { useThisFocus.requestFocus() }
-        }
-    }
-    Column(Modifier.fillMaxSize().background(c.base).statusBarsPadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconTap(Icons.Rounded.Close, "Close", onClick = onClose)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    if (mode == WebSessionMode.SIGN_IN) "Sign in with YouTube Music" else "Choose a channel",
-                    style = GlowType.titleSmall,
-                    color = c.text,
-                )
-                if (pageReady) {
-                    Text(
-                        if (remote && mode == WebSessionMode.SIGN_IN) "Signed in. Finishing up…" else "Pick the channel to use, then confirm.",
-                        style = GlowType.secondary,
-                        color = c.textSecondary,
-                        maxLines = 2,
-                    )
-                }
-            }
-            if (pageReady) {
-                PillButton(
-                    if (confirming) "Checking…" else "Use this",
-                    Modifier.focusRequester(useThisFocus),
-                    height = 40.dp,
-                    enabled = !confirming,
-                ) {
-                    confirming = true
-                    captureRequest++
-                }
-            }
-        }
-        YtMusicLoginScreen(
-            mode = mode,
-            initialCookie = if (mode == WebSessionMode.SWITCH_CHANNEL) accounts.firstOrNull { it.accountId == activeAccountId }?.cookie else null,
-            captureRequest = captureRequest,
-            onPageReady = { pageReady = it },
-            onCaptureUnavailable = {
-                confirming = false
-                onFailed("The page didn't have a signed-in session to use.")
-            },
-            onCaptured = { session ->
-                vm.onWebSession(session, mode) { accepted ->
-                    confirming = false
-                    if (accepted) {
-                        if (mode == WebSessionMode.SIGN_IN) {
-                            g.selectTab(2)
-                            // One Google account can hold several channels: ask which, in the app.
-                            g.channelPickerAfterSignIn = true
-                            g.channelPickerOpen = true
-                        }
-                        onDone()
-                    } else {
-                        onFailed("YouTube Music didn't accept the session.")
-                    }
+    Box(Modifier.fillMaxSize().background(c.base)) {
+        LoginScreen(
+            onNavigateBack = {
+                g.vm.refreshAccount()
+                if (g.vm.signedIn.value) {
+                    if (!switchChannel) g.selectTab(2)
+                    onDone()
+                } else {
+                    onClose()
                 }
             },
+            onNavigateToTokenLogin = { onFailed("Sign in with the Google page instead.") },
+            isSwitchingChannel = switchChannel,
         )
     }
 }

@@ -63,18 +63,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.music.bitchord.data.NerdStats
+import com.sonder.backend.playback.NerdStats
 import com.sonder.backend.model.LikeStatus
 import com.sonder.backend.model.PlaylistPrivacy
 import com.sonder.backend.model.Song
 import com.sonder.backend.model.UserPlaylist
 import com.sonder.backend.model.durationMillis
-import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.data.spotify.LocalPlaylistStore
-import com.music.bitchord.download.DownloadState
-import com.music.bitchord.download.Downloads
-import com.music.bitchord.playback.AudioOutputStatus
-import com.music.bitchord.playback.SleepTimer
+import com.sonder.backend.settings.AppSettings
+import com.sonder.backend.data.LocalPlaylistStore
+import com.sonder.backend.download.DownloadState
+import com.sonder.backend.download.Downloads
+import com.sonder.backend.playback.AudioOutputStatus
+import com.sonder.backend.playback.SleepTimer
 import kotlinx.coroutines.delay
 
 @Composable
@@ -177,7 +177,7 @@ fun SongMenuSheet(song: Song, onDismiss: () -> Unit) {
                 close {
                     val previous = vm.toggleDislike(song.videoId)
                     if (previous != null &&
-                        com.music.bitchord.shouldSkipAfterDislike(previous, song.videoId, g.player.song?.videoId) &&
+                        com.sonder.backend.playback.shouldSkipAfterDislike(previous, song.videoId, g.player.song?.videoId) &&
                         g.player.hasNext
                     ) {
                         g.controller?.seekToNext()

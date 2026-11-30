@@ -41,14 +41,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.SingletonImageLoader
-import com.music.bitchord.data.PlayHistory
-import com.music.bitchord.data.lyrics.TRANSLATION_LANGUAGES
-import com.music.bitchord.data.lyrics.translationLanguageName
-import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.data.settings.AutomixPerformanceMode
-import com.music.bitchord.data.settings.OutputPcmMode
-import com.music.bitchord.data.settings.SearchHistory
-import com.music.bitchord.data.sources.DeviceCodecs
+import com.sonder.backend.data.PlayHistory
+import com.sonder.backend.lyrics.TRANSLATION_LANGUAGES
+import com.sonder.backend.lyrics.translationLanguageName
+import com.sonder.backend.settings.AppSettings
 import com.sonder.ui.glow.lyrics.TranslationMode
 import com.sonder.ui.glow.lyrics.TranslationPrefs
 import com.sonder.ui.glow.lyrics.TranslationProvider
@@ -56,7 +52,7 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
 
-// ---- Lyrics translation (Metrolist's AI settings) ----
+// ---- Lyrics translation ----
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -226,95 +222,13 @@ fun LyricsDisplaySection() {
     }
 }
 
-// ---- Playback behaviour (BitChord's player options) ----
-
-@Composable
-fun PlaybackSettingsScreen() {
-    val c = Glow.colors
-    val autoplay by AppSettings.autoplay.collectAsStateWithLifecycle()
-    val noRepeats by AppSettings.dontRepeatSuggestions.collectAsStateWithLifecycle()
-    val musicOnly by AppSettings.preferMusicOnly.collectAsStateWithLifecycle()
-    val align by AppSettings.smartVersionAlignment.collectAsStateWithLifecycle()
-    val stopOnClose by AppSettings.stopOnTaskRemoved.collectAsStateWithLifecycle()
-    val smartFade by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
-    val automix by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
-    val offOnSpeaker by AppSettings.loudnessOffOnSpeaker.collectAsStateWithLifecycle()
-    val normalize by AppSettings.loudnessNormalization.collectAsStateWithLifecycle()
-    val atmos by AppSettings.dolbyAtmos.collectAsStateWithLifecycle()
-    val spatial by AppSettings.spatialAudio.collectAsStateWithLifecycle()
-    val pcm by AppSettings.outputPcmMode.collectAsStateWithLifecycle()
-    val usbDac by AppSettings.preferUsbDac.collectAsStateWithLifecycle()
-    val hideStatus by GlowPrefs.hideStatusBarInPlayer.collectAsStateWithLifecycle()
-    val swipeMini by GlowPrefs.swipeMiniPlayer.collectAsStateWithLifecycle()
-    val haptics by GlowPrefs.haptics.collectAsStateWithLifecycle()
-
-    SettingsPage("Playback") {
-        GroupLabel("Queue")
-        GlassCard(Modifier.padding(horizontal = 20.dp)) {
-            SwitchRow("Autoplay", autoplay, AppSettings::setAutoplay, subtitle = "Keep playing similar songs when the queue ends")
-            CardDivider()
-            SwitchRow("Don't repeat suggestions", noRepeats, AppSettings::setDontRepeatSuggestions, subtitle = "Skip songs already played this session")
-            CardDivider()
-            SwitchRow("Prefer songs over videos", musicOnly, AppSettings::setPreferMusicOnly, subtitle = "Play the official audio when a music video is chosen; video soundtracks are often a weaker mix")
-            CardDivider()
-            SwitchRow("Match versions", align, AppSettings::setSmartVersionAlignment, subtitle = "Keep your place when switching to another version of a song")
-            CardDivider()
-            SwitchRow("Stop when the app is closed", stopOnClose, AppSettings::setStopOnTaskRemoved, subtitle = "Swiping the app away stops the music")
-        }
-        GroupLabel("Transitions")
-        GlassCard(Modifier.padding(horizontal = 20.dp)) {
-            SwitchRow("Automix", smartFade, AppSettings::setSmartFadeEnabled, subtitle = "Blend songs together at the best moment, like a DJ")
-            if (smartFade) {
-                CardDivider()
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                    Text("Analysis", style = GlowType.bodyRegular.copy(fontSize = 16.sp), color = c.text)
-                    Spacer(Modifier.height(8.dp))
-                    Segmented(
-                        listOf("Battery saver", "Balanced", "Fast"),
-                        AutomixPerformanceMode.entries.indexOf(automix),
-                    ) { AppSettings.setAutomixPerformanceMode(AutomixPerformanceMode.entries[it]) }
-                }
-            }
-        }
-        GroupLabel("Sound")
-        GlassCard(Modifier.padding(horizontal = 20.dp)) {
-            SwitchRow("Normalize volume", normalize, AppSettings::setLoudnessNormalization, subtitle = "Keep songs at a similar loudness")
-            if (normalize) {
-                CardDivider()
-                SwitchRow("Not on the phone speaker", offOnSpeaker, AppSettings::setLoudnessOffOnSpeaker, subtitle = "Let quiet songs stay quiet on the built-in speaker")
-            }
-            if (DeviceCodecs.playsDolbyAtmos) {
-                CardDivider()
-                SwitchRow("Dolby Atmos", atmos, AppSettings::setDolbyAtmos, subtitle = "Use Atmos mixes when a song has one")
-            }
-            CardDivider()
-            SwitchRow("Spatial audio", spatial, AppSettings::setSpatialAudio, subtitle = "Widen stereo for headphones")
-            CardDivider()
-            SwitchRow("Prefer USB DAC", usbDac, AppSettings::setPreferUsbDac, subtitle = "Send audio to a connected USB converter")
-            CardDivider()
-            SettingRow("Output format", value = pcm.label) {
-                val all = OutputPcmMode.entries
-                AppSettings.setOutputPcmMode(all[(all.indexOf(pcm) + 1) % all.size])
-            }
-        }
-        GroupLabel("Player")
-        GlassCard(Modifier.padding(horizontal = 20.dp)) {
-            SwitchRow("Swipe mini player to skip", swipeMini, GlowPrefs::setSwipeMiniPlayer)
-            CardDivider()
-            SwitchRow("Hide status bar in player", hideStatus, GlowPrefs::setHideStatusBarInPlayer, subtitle = "More room for the artwork")
-            CardDivider()
-            SwitchRow("Haptic feedback", haptics, GlowPrefs::setHaptics, subtitle = "A light tap on play, skip and like")
-        }
-    }
-}
-
 // ---- Performance and memory ----
 
 @Composable
 fun PerformanceSettingsScreen() {
     val context = LocalContext.current
     val c = Glow.colors
-    val P = com.music.bitchord.data.PerformanceProfile
+    val P = com.sonder.backend.data.PerformanceProfile
     val lowMemory by AppSettings.lowMemoryMode.collectAsStateWithLifecycle()
     val background by P.animatedBackground.collectAsStateWithLifecycle()
     val wordLyrics by P.wordLyrics.collectAsStateWithLifecycle()
@@ -323,7 +237,6 @@ fun PerformanceSettingsScreen() {
     val shadows by P.coverShadows.collectAsStateWithLifecycle()
     val motion by P.motion.collectAsStateWithLifecycle()
     val hd by P.hdThumbnails.collectAsStateWithLifecycle()
-    val analysis by P.audioAnalysis.collectAsStateWithLifecycle()
     val log by P.diagnosticLog.collectAsStateWithLifecycle()
     val reduceMotion by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
 
@@ -369,13 +282,8 @@ fun PerformanceSettingsScreen() {
                 subtitle = "Lines before and after the one being sung are softly blurred")
         }
 
-        GroupLabel("Playback and memory")
+        GroupLabel("Memory")
         GlassCard(Modifier.padding(horizontal = 20.dp)) {
-            SwitchRow("Audio analysis", analysis && !lowMemory, { on ->
-                P.setAudioAnalysis(on)
-                if (on && lowMemory) AppSettings.setLowMemoryMode(false)
-            }, subtitle = "Measures upcoming songs for Automix blends and version matching. Uses the CPU in the background")
-            CardDivider()
             SwitchRow(
                 "Low-memory mode",
                 lowMemory,
@@ -383,7 +291,7 @@ fun PerformanceSettingsScreen() {
                     AppSettings.setLowMemoryMode(value)
                     if (value) runCatching { SingletonImageLoader.get(context).memoryCache?.clear() }
                 },
-                subtitle = "Smaller picture memory, a short playback buffer and no audio analysis. For TVs with 1–2 GB of RAM. Applies fully after reopening Sonder",
+                subtitle = "Smaller picture memory. For TVs with 1–2 GB of RAM. Applies fully after reopening Sonder",
             )
             CardDivider()
             SwitchRow("Diagnostic log", log, P::setDiagnosticLog,
@@ -393,190 +301,3 @@ fun PerformanceSettingsScreen() {
     }
 }
 
-// ---- Privacy (Metrolist's history controls) ----
-
-@Composable
-fun PrivacyScreen() {
-    val c = Glow.colors
-    val g = LocalGlow.current
-    val pauseListen by GlowPrefs.pauseListenHistory.collectAsStateWithLifecycle()
-    val pauseSearch by GlowPrefs.pauseSearchHistory.collectAsStateWithLifecycle()
-    val history by PlayHistory.entries.collectAsStateWithLifecycle()
-    val searches by SearchHistory.recent.collectAsStateWithLifecycle()
-    var confirm by remember { mutableStateOf<String?>(null) }
-    SettingsPage("Privacy") {
-        GroupLabel("Listening history")
-        GlassCard(Modifier.padding(horizontal = 20.dp)) {
-            SwitchRow("Pause listening history", pauseListen, GlowPrefs::setPauseListenHistory, icon = Icons.Rounded.History, subtitle = "Songs you play aren't added to History on this phone")
-            CardDivider()
-            SettingRow("Clear listening history", subtitle = if (history.size == 1) "1 song" else "${history.size} songs", titleColor = c.danger) { confirm = "listen" }
-        }
-        GroupLabel("Search history")
-        GlassCard(Modifier.padding(horizontal = 20.dp)) {
-            SwitchRow("Pause search history", pauseSearch, GlowPrefs::setPauseSearchHistory, icon = Icons.Rounded.ManageSearch, subtitle = "Searches aren't remembered")
-            CardDivider()
-            SettingRow("Clear search history", subtitle = if (searches.size == 1) "1 search" else "${searches.size} searches", titleColor = c.danger) { confirm = "search" }
-        }
-        Text(
-            "Your YouTube Music account keeps its own history, which you can manage at myactivity.google.com.",
-            style = GlowType.secondary,
-            color = c.textSecondary,
-            modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
-        )
-    }
-    confirm?.let { which ->
-        GlowDialog({ confirm = null }) {
-            Text(if (which == "listen") "Clear listening history?" else "Clear search history?", style = GlowType.title, color = c.text)
-            Spacer(Modifier.height(8.dp))
-            Text("This can't be undone.", style = GlowType.bodyRegular, color = c.textSecondary, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(18.dp))
-            PillButton("Clear", Modifier.fillMaxWidth(), height = 48.dp, danger = true) {
-                if (which == "listen") PlayHistory.clear() else SearchHistory.clear()
-                confirm = null
-                g.notify("Cleared")
-            }
-            Spacer(Modifier.height(8.dp))
-            PillButton("Cancel", Modifier.fillMaxWidth(), primary = false, height = 48.dp) { confirm = null }
-        }
-    }
-}
-
-// ---- Backup & restore ----
-
-/**
- * Backs up everything that lives only on this phone (settings, listening statistics, history,
- * edited lyrics) to one file, and restores it. See [com.music.bitchord.data.SonderBackup].
- */
-@Composable
-fun BackupScreen() {
-    val c = Glow.colors
-    val g = LocalGlow.current
-    val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    var pendingRestore by remember { mutableStateOf<Uri?>(null) }
-    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
-        uri ?: return@rememberLauncherForActivityResult
-        busy = true
-        scope.launch {
-            val result = com.music.bitchord.data.SonderBackup.export(g.context, uri)
-            busy = false
-            g.notify(result.fold({ "Backed up ${it.describe()}" }, { "Couldn't save the backup" }))
-        }
-    }
-    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        pendingRestore = uri
-    }
-    SettingsPage("Backup & restore") {
-        Text(
-            "Save your settings, listening statistics, listening history and edited lyrics to a file, and bring them back on this or another phone. Passwords, keys and sign-ins are never included.",
-            style = GlowType.bodyRegular.copy(fontSize = 16.sp),
-            color = c.textSecondary,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-        )
-        GlassCard(Modifier.padding(horizontal = 20.dp)) {
-            SettingRow(
-                "Back up",
-                subtitle = "Settings, statistics, history and lyrics",
-                icon = Icons.Rounded.Upload,
-                chevron = true,
-            ) { if (!busy) export.launch(com.music.bitchord.data.SonderBackup.suggestedName()) }
-            CardDivider()
-            SettingRow(
-                "Restore from a backup",
-                subtitle = "Statistics are added to, never deleted",
-                icon = Icons.Rounded.Download,
-                chevron = true,
-            ) { if (!busy) import.launch(arrayOf("application/json", "text/plain", "*/*")) }
-            CardDivider()
-            SettingRow(
-                "Import from ViVi Music",
-                subtitle = "Listening history from a .backup file (also Metrolist)",
-                icon = Icons.Rounded.History,
-                chevron = true,
-            ) { if (!busy) import.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
-        }
-        Text(
-            "Downloads, the library in your YouTube Music account and cached pictures aren't part of a backup: they come back on their own. Backups from earlier versions of Sonder and from BitChord can be restored too. From a ViVi Music backup only the listening history is taken, never its settings or sign-in, and importing the same file again adds nothing twice.",
-            style = GlowType.secondary,
-            color = c.textSecondary,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-        )
-    }
-    pendingRestore?.let { uri ->
-        GlowDialog({ pendingRestore = null }) {
-            Text("Restore from this file?", style = GlowType.title, color = c.text)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Settings and edited lyrics from the backup replace the ones here. Statistics and listening history are added to what's on this phone: nothing already here is deleted, and nothing is counted twice.",
-                style = GlowType.bodyRegular,
-                color = c.textSecondary,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(18.dp))
-            PillButton("Restore", Modifier.fillMaxWidth(), height = 48.dp) {
-                pendingRestore = null
-                busy = true
-                scope.launch {
-                    val result = com.music.bitchord.data.SonderBackup.restore(g.context, uri)
-                    busy = false
-                    g.notify(result.fold({ "Restored ${it.describe()}" }, { it.message ?: "That file isn't a Sonder backup" }))
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            PillButton("Cancel", Modifier.fillMaxWidth(), primary = false, height = 48.dp) { pendingRestore = null }
-        }
-    }
-}
-
-// ---- ListenBrainz & scrobble rules (BitChord's scrobbling) ----
-
-@Composable
-fun ScrobbleRulesSection() {
-    val c = Glow.colors
-    val lbEnabled by AppSettings.listenBrainzEnabled.collectAsStateWithLifecycle()
-    val lbToken by AppSettings.listenBrainzToken.collectAsStateWithLifecycle()
-    val minDuration by AppSettings.scrobbleMinDuration.collectAsStateWithLifecycle()
-    val delayPercent by AppSettings.scrobbleDelayPercent.collectAsStateWithLifecycle()
-    var token by remember(lbToken) { mutableStateOf(lbToken) }
-    GroupLabel("When a song counts")
-    GlassCard(Modifier.padding(horizontal = 20.dp)) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Row {
-                Text("After listening to", style = GlowType.bodyRegular.copy(fontSize = 16.sp), color = c.text, modifier = Modifier.weight(1f))
-                Text("${(delayPercent * 100).roundToInt()}%", style = GlowType.body, color = c.textSecondary)
-            }
-            GlowSlider(
-                value = delayPercent,
-                onValueChange = { AppSettings.setScrobbleDelayPercent((it * 20).roundToInt() / 20f) },
-                valueRange = 0.25f..0.9f,
-            )
-        }
-        CardDivider()
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Row {
-                Text("Ignore songs shorter than", style = GlowType.bodyRegular.copy(fontSize = 16.sp), color = c.text, modifier = Modifier.weight(1f))
-                Text("$minDuration s", style = GlowType.body, color = c.textSecondary)
-            }
-            GlowSlider(
-                value = minDuration.toFloat(),
-                onValueChange = { AppSettings.setScrobbleMinDuration((it / 5).roundToInt() * 5) },
-                valueRange = 10f..120f,
-            )
-        }
-    }
-    GroupLabel("ListenBrainz")
-    GlassCard(Modifier.padding(horizontal = 20.dp)) {
-        SwitchRow("Submit listens", lbEnabled && lbToken.isNotBlank(), { on -> if (lbToken.isNotBlank()) AppSettings.setListenBrainzEnabled(on) }, icon = Icons.Rounded.Backup, subtitle = if (lbToken.isBlank()) "Add your user token below" else "Sending to listenbrainz.org")
-        Column(Modifier.padding(14.dp)) {
-            GlowTextField(token, { token = it }, label = "User token", password = true, placeholder = "listenbrainz.org/settings")
-            Spacer(Modifier.height(10.dp))
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                PillButton("Save", height = 40.dp, enabled = token != lbToken) {
-                    AppSettings.setListenBrainzToken(token.trim())
-                    AppSettings.setListenBrainzEnabled(token.isNotBlank())
-                }
-            }
-        }
-    }
-    Spacer(Modifier.width(1.dp))
-}
