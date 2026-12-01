@@ -1,5 +1,16 @@
 package com.sonder.ui.glow
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -119,4 +130,39 @@ fun Modifier.popOnChange(trigger: Any?, enabled: Boolean = true): Modifier = com
         scaleX = scale.value
         scaleY = scale.value
     }
+}
+
+/**
+ * A song change, and which way it went: forward (next, or the queue moving on by itself) or back.
+ * The player's artwork, title and the mini player slide the way the queue moved, so a skip reads
+ * as moving along the queue rather than one picture fading into another.
+ */
+data class TrackKey(val videoId: String, val queueIndex: Int)
+
+/** +1 when [target] comes after [initial] in the queue, -1 when before. */
+fun trackDirection(initial: TrackKey, target: TrackKey): Int = if (target.queueIndex >= initial.queueIndex) 1 else -1
+
+/** The artwork's song change: the new cover springs in from the side the queue moved towards. */
+fun AnimatedContentTransitionScope<TrackKey>.artworkSwap(reduce: Boolean): ContentTransform {
+    if (reduce) return fadeIn(tween(220)) togetherWith fadeOut(tween(180))
+    val dir = trackDirection(initialState, targetState)
+    val slide = spring<IntOffset>(dampingRatio = 0.86f, stiffness = 380f)
+    val enter = slideInHorizontally(slide) { (it * 0.55f).toInt() * dir } +
+        fadeIn(tween(260)) +
+        scaleIn(spring(dampingRatio = 0.8f, stiffness = 380f), initialScale = 0.9f)
+    val exit = slideOutHorizontally(slide) { -(it * 0.55f).toInt() * dir } +
+        fadeOut(tween(200)) +
+        scaleOut(tween(260), targetScale = 0.9f)
+    return (enter togetherWith exit).using(SizeTransform(clip = false))
+}
+
+/** Text that changes with the song (titles, artists): a short slide the same way as the artwork. */
+fun AnimatedContentTransitionScope<TrackKey>.textSwap(reduce: Boolean): ContentTransform {
+    if (reduce) return fadeIn(tween(200)) togetherWith fadeOut(tween(150))
+    val dir = trackDirection(initialState, targetState)
+    val slide = spring<IntOffset>(dampingRatio = 0.9f, stiffness = 420f)
+    return (
+        (slideInHorizontally(slide) { (it / 5) * dir } + fadeIn(tween(240, 60))) togetherWith
+            (slideOutHorizontally(slide) { -(it / 5) * dir } + fadeOut(tween(140)))
+        ).using(SizeTransform(clip = false))
 }

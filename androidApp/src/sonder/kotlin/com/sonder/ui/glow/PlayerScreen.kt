@@ -1,5 +1,6 @@
 package com.sonder.ui.glow
 
+import androidx.compose.animation.core.spring
 import com.metrolist.shared.settings.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloat
@@ -612,11 +613,20 @@ private fun Artwork(song: Song, modifier: Modifier) {
     var dragX by remember { mutableFloatStateOf(0f) }
     val offset by animateFloatAsState(dragX, label = "swipe")
     val shadow by animateFloatAsState(if (g.player.isPlaying) 1f else 0.4f, tween(500), label = "artShadow")
+    // Paused, the cover settles back a little; playing, it springs forward again.
+    val reduceMotion = rememberReduceMotion()
+    val presence by animateFloatAsState(
+        if (g.player.isPlaying || reduceMotion) 1f else 0.9f,
+        spring(dampingRatio = 0.62f, stiffness = 260f),
+        label = "artPresence",
+    )
     Box(
         modifier
             .graphicsLayer {
                 translationX = offset * 0.35f
                 rotationZ = offset * 0.004f
+                scaleX = presence
+                scaleY = presence
             }
             .coverShadow(12.dp, weight = 0.55f + 0.45f * shadow)
             .pullToClose(g)
@@ -636,14 +646,16 @@ private fun Artwork(song: Song, modifier: Modifier) {
                 ) { _, delta -> dragX += delta }
             },
     ) {
+        val reduce = rememberReduceMotion()
+        val urls = remember { mutableMapOf<String, String?>() }
+        urls[song.videoId] = song.thumbnailUrl
         AnimatedContent(
-            targetState = song.thumbnailUrl,
-            transitionSpec = {
-                (fadeIn(tween(420)) + androidx.compose.animation.scaleIn(tween(420), initialScale = 1.06f)) togetherWith fadeOut(tween(300))
-            },
+            targetState = TrackKey(song.videoId, g.player.queueIndex),
+            contentKey = { it.videoId },
+            transitionSpec = { artworkSwap(reduce) },
             label = "art",
-        ) { url ->
-            ArtImage(url, PLAYER_ART_PX, Modifier.fillMaxSize(), contentDescription = song.title)
+        ) { key ->
+            ArtImage(urls[key.videoId], PLAYER_ART_PX, Modifier.fillMaxSize(), contentDescription = song.title)
         }
         val error = g.player.error
         if (error != null) PlaybackErrorCard(error)
@@ -706,15 +718,18 @@ private fun TitleRow(song: Song, large: Boolean, lyricsMenuFromMore: Boolean = t
             Cover(song.thumbnailUrl, size = 52.dp, shape = RoundedCornerShape(8.dp), px = PLAYER_ART_PX)
             Spacer(Modifier.width(14.dp))
         }
+        val reduce = rememberReduceMotion()
+        val queueIndex = g.player.queueIndex
+        val songs = remember { mutableMapOf<String, Song>() }
+        songs[song.videoId] = song
         AnimatedContent(
-            targetState = song,
-            transitionSpec = {
-                (fadeIn(tween(320, 80)) + slideInVertically(tween(320, 80)) { it / 3 }) togetherWith fadeOut(tween(160))
-            },
+            targetState = TrackKey(song.videoId, queueIndex),
+            transitionSpec = { textSwap(reduce) },
             contentKey = { it.videoId },
             modifier = Modifier.weight(1f),
             label = "title",
-        ) { song ->
+        ) { key ->
+        val song = songs[key.videoId] ?: song
         Column(Modifier.fillMaxWidth()) {
             Text(
                 song.title,

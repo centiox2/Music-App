@@ -121,6 +121,7 @@ fun GlowApp(
     val context = LocalContext.current
     remember(context) {
         GlowPrefs.init(context)
+        com.sonder.backend.data.PerformanceProfile.init(context)
         com.sonder.backend.settings.AppSettings.init(context)
         com.sonder.backend.download.Downloads.init(context)
         com.sonder.backend.data.LocalPlaylistStore.init(context)
@@ -678,13 +679,17 @@ private fun MiniPlayer(state: GlowState) {
             Modifier.fillMaxWidth().padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val reduce = rememberReduceMotion()
+            val songs = remember { mutableMapOf<String, Song>() }
+            songs[song.videoId] = song
             AnimatedContent(
-                targetState = song,
+                targetState = TrackKey(song.videoId, player.queueIndex),
                 contentKey = { it.videoId },
-                transitionSpec = { (fadeIn(tween(280)) + slideInVertically(tween(280)) { it / 3 }) togetherWith fadeOut(tween(160)) },
+                transitionSpec = { textSwap(reduce) },
                 modifier = Modifier.weight(1f),
                 label = "miniSong",
-            ) { s ->
+            ) { key ->
+                val s = songs[key.videoId] ?: song
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // The full player's own image (PLAYER_ART_PX), so opening the player finds it already loaded.
                     Cover(s.thumbnailUrl, size = 46.dp, shape = RoundedCornerShape(8.dp), px = PLAYER_ART_PX)

@@ -1,5 +1,6 @@
 package com.sonder.ui.glow
 
+import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -471,8 +472,8 @@ fun PrimaryCircle(
         AnimatedContent(
             targetState = icon,
             transitionSpec = {
-                (scaleIn(tween(220), initialScale = 0.6f) + fadeIn(tween(160))) togetherWith
-                    (scaleOut(tween(180), targetScale = 0.6f) + fadeOut(tween(120)))
+                (scaleIn(spring(dampingRatio = 0.5f, stiffness = 700f), initialScale = 0.4f) + fadeIn(tween(140))) togetherWith
+                    (scaleOut(tween(160), targetScale = 0.5f) + fadeOut(tween(110)))
             },
             label = "primaryIcon",
         ) { glyph ->

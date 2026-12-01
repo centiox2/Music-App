@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Abc
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -136,7 +137,7 @@ fun LyricsMenuSheet(onDismiss: () -> Unit) {
                 ToggleTile(Icons.Rounded.Translate, "Translate", translationsShowing(pvm), Modifier.weight(1f)) {
                     toggleLyricsTranslation(g, pvm)
                 }
-                ToggleTile(Icons.Rounded.LibraryMusic, if (romanizeAsMain) "Original" else "Romanize", romanizeOn, Modifier.weight(1f)) {
+                ToggleTile(Icons.Rounded.Abc, if (romanizeAsMain) "Original" else "Romanize", romanizeOn, Modifier.weight(1f)) {
                     if (romanizeAsMain) {
                         Settings.shared.lyricsShowOriginalLyrics = !romanizeOn
                     } else {
@@ -354,13 +355,12 @@ private fun ProviderGroup(
 @Composable
 private fun ResultPreview(result: LyricsProviderResult, showKind: Boolean, onClick: () -> Unit) {
     val c = Glow.colors
-    val preview = result.preview.ifBlank {
-        result.lyrics.lineSequence()
-            .map { it.replace(LRC_STAMP, "").trim() }
-            .filter { it.isNotEmpty() && !it.startsWith("[") }
-            .take(3)
-            .joinToString("\n")
-    }
+    // Just the words: the timestamps say nothing a person choosing lyrics needs.
+    val preview = result.preview.ifBlank { result.lyrics }.lineSequence()
+        .map { it.replace(LRC_STAMP, "").trim() }
+        .filter { it.isNotEmpty() && !it.startsWith("[") && !it.startsWith("{") }
+        .take(3)
+        .joinToString("\n")
     Column(
         Modifier
             .fillMaxWidth()
