@@ -180,15 +180,17 @@ private fun GlowRoot(state: GlowState) {
     LaunchedEffect(player.song?.videoId) {
         if (!GlowPrefs.pauseListenHistory.value) player.song?.let { PlayHistory.record(it) }
     }
-    val syncedLyrics by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
-    val lyricsSources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
     // Lyrics are looked up once the player has been opened, not at launch: the lookup races every
     // provider at once and was competing with Home for the network while the app was starting.
     var lyricsWanted by remember { androidx.compose.runtime.mutableStateOf(false) }
     LaunchedEffect(state.playerOpen) { if (state.playerOpen) lyricsWanted = true }
-    val lyricsOrder by AppSettings.lyricsSourceOrder.collectAsStateWithLifecycle()
-    val preferWordSync by AppSettings.prioritizeSyllableSync.collectAsStateWithLifecycle()
-    LaunchedEffect(player.song?.videoId, player.durationMs, syncedLyrics, lyricsSources, lyricsOrder, preferWordSync, lyricsWanted) {
+    // Metrolist's source settings: changing the order, a source or "prefer word-by-word" asks
+    // again for the song that's playing (the session sees the new settings and looks it up anew).
+    val metro = com.metrolist.shared.settings.Settings.shared
+    LaunchedEffect(
+        player.song?.videoId, player.durationMs, lyricsWanted,
+        metro.lyricsProviderOrder, metro.lyricsEnabledProviders, metro.lyricsYoutubeCaptionsEnabled, metro.preferWordSyncedLyrics,
+    ) {
         if (!lyricsWanted) return@LaunchedEffect
         player.song?.let {
             vm.loadLyrics(

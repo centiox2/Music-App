@@ -477,7 +477,7 @@ class GlowScreenshotTest {
 
     @Test
     fun metrolistLyricsPane() {
-        launch(playing = true, positionMs = 62_000L)
+        launch(playing = true, paused = true, positionMs = 62_000L) // paused: the lyrics clock runs every frame while playing, so Compose never idles
         click("Despacito")
         click("Lyrics")
         settle(20)

@@ -154,9 +154,10 @@ object SonderLyricsRepository {
             (preferred + if (isVideoContext) listOf(LyricsProvider.SIMPMUSIC) else emptyList())
                 .filter { it != LyricsProvider.AUTO }
                 .distinct()
-                .let(LyricsProvider::automaticFetchOrder)
-                // Lyprio answers only builds that carry its key; without it, it isn't asked.
-                .filter { it != LyricsProvider.LYPRIO || lyprioAvailable }
+                // Metrolist puts Lyprio, then its lrc.red and LrcLib fallbacks, ahead of the
+                // listener's order. That only applies when Lyprio can be asked: without its key
+                // the fallbacks went first anyway and overrode the order the listener set.
+                .let { if (lyprioAvailable) LyricsProvider.automaticFetchOrder(it) else it.filter { p -> p != LyricsProvider.LYPRIO } }
         return LookupKey(videoId, title, artist, duration, album, providers, isVideoContext, Settings.shared.preferWordSyncedLyrics)
     }
 
@@ -349,7 +350,7 @@ object SonderLyricsRepository {
                             listOfNotNull(
                                 client.getLyrics(
                                     title, artist, duration, album, id, provider, isVideoContext,
-                                    singleAttempt = provider in LyricsProvider.lyprioFallbacks,
+                                    singleAttempt = lyprioAvailable && provider in LyricsProvider.lyprioFallbacks,
                                 ),
                             )
                         },

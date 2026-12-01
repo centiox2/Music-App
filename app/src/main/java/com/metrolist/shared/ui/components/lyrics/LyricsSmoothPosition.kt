@@ -240,6 +240,11 @@ internal fun lyricsPositionTicks(
     origin: TimeMark = playbackAnimationOrigin,
 ): Flow<Long> =
     flow {
+        // Sonder: on Android the clock ticks with the display's frames. A 16 ms timer beats
+        // against a 90 or 120 Hz screen, so the words advanced on an uneven pattern of frames.
+        if (!com.metrolist.shared.utils.isDesktop) {
+            while (true) emit(androidx.compose.runtime.withFrameMillis { it })
+        }
         val intervalMillis = interval.inWholeMilliseconds.coerceAtLeast(1L)
         while (true) {
             delay(playbackAnimationDelayMillis(origin.elapsedNow().inWholeMilliseconds, intervalMillis))

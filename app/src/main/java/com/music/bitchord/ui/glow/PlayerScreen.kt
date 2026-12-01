@@ -940,6 +940,7 @@ private fun LyricsPane(modifier: Modifier) {
         if (romanize) value = runCatching { com.metrolist.shared.repository.SonderLyricsRomanization.romanize(state.entries) }.getOrDefault(state.entries)
     }
     val entries = remember(romanized, translated) { romanized.withTranslations(translated) }
+    val lyricsClock = remember(trackId) { com.music.bitchord.ui.glow.lyrics.LyricsClock() }
     val positionFlow = remember { kotlinx.coroutines.flow.MutableStateFlow(player.position.positionMs) }
     LaunchedEffect(positionFlow) {
         androidx.compose.runtime.snapshotFlow { player.position.positionMs }.collect { positionFlow.value = it }
@@ -957,10 +958,12 @@ private fun LyricsPane(modifier: Modifier) {
                 provider = com.metrolist.shared.model.lyricsProviderLabel(state.provider, state.document)
                     ?.takeUnless { it == com.music.bitchord.ui.glow.lyrics.SonderLyricsSession.LOCAL_FILE },
                 lyricsMeta = state.document?.meta,
+                // The player's own position, through the smoothing clock (see LyricsClock).
                 positionReader = {
                     val controller = g.controller
-                    (if (com.music.bitchord.playback.cast.CastController.state.value.casting) null else com.music.bitchord.playback.LivePosition.positionMs(controller?.currentMediaItem?.mediaId))
+                    val raw = (if (com.music.bitchord.playback.cast.CastController.state.value.casting) null else com.music.bitchord.playback.LivePosition.positionMs(controller?.currentMediaItem?.mediaId))
                         ?: controller?.currentPosition ?: player.position.positionMs
+                    lyricsClock.next(raw, player.isPlaying && !player.isLoading)
                 },
                 // A flow the view reads while drawing, as Metrolist feeds it. Passing the position
                 // as a plain value rebuilt the whole lyrics view on every position update (twice a

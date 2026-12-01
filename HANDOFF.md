@@ -889,3 +889,20 @@ Performance; Logs. When adding a setting, add it to `TOPICS` so search finds it.
   strength. It now fades in over 0.9 s (1.4 s cross-fade between covers as before), and the plain
   base colour under it eases when the cover's colours arrive.
 
+- **Lyrics stutter, round 2** (the owner still saw it; the logs they sent were the earlier launch,
+  with no lyrics activity). Two real causes in the port: (1) with a live `positionReader`,
+  Metrolist's `LyricsPositionClock` shows the reader's value each frame, and Sonder's reader is
+  ExoPlayer's raw position, which BitChord's output reports in buffer-sized steps; the reader now
+  goes through `ui/glow/lyrics/LyricsClock.kt` (the old engine's clock: normal speed between
+  readings, eases in, never backwards, jumps only for seeks ≥1.5 s; one answer per frame).
+  (2) `lyricsPositionTicks` ticked on a 16 ms `delay`, which beats against a 120 Hz screen; on
+  Android it now ticks with `withFrameMillis` (an edit inside a copied Metrolist file). Side
+  effect for tests: while a song plays with lyrics shown, Compose never idles; screenshot tests of
+  the lyrics pane run paused. `LyricsClockTest` feeds 100 ms steps at 120 Hz and checks the output.
+- **Source order ignored:** Metrolist puts Lyprio and its fallbacks (lrc.red, LrcLib) ahead of the
+  user's order. With Lyprio unavailable, the port still moved lrc.red and LrcLib to the front, so
+  they won over the owner's order. `SonderLyricsRepository.lookupKey` now applies Metrolist's
+  `automaticFetchOrder` only when Lyprio is available (and their single-attempt mode likewise).
+  Changing the order, a source, captions or "prefer word-by-word" now re-runs the lookup for the
+  playing song (GlowApp keys its effect on Metrolist's settings). Note "Prefer word-by-word" (on by
+  default, as in Metrolist) still lets a lower source with word timing beat a line-synced one.
