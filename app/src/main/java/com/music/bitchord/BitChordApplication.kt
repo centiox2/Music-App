@@ -105,7 +105,11 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // minutes, two stack traces built on the main thread per frame. The app
         // asks for its refresh rate itself (MainActivity.applyPerformanceMode),
         // so those votes buy nothing — and they kept resetting that request.
-        ComposeUiFlags.isAdaptiveRefreshRateEnabled = false
+        // The flag moved between Compose versions, so it is set where it exists.
+        runCatching {
+            ComposeUiFlags::class.java.getDeclaredField("isAdaptiveRefreshRateEnabled").apply { isAccessible = true }
+                .setBoolean(ComposeUiFlags, false)
+        }
         // The Spotify library and import live in the shared module; the tokens are the WebView's.
         SpotifyLibrary.auth = SpotifyLibrary.Auth {
             SpotifyToken.accessToken()?.let { SpotifyLibrary.Tokens(it, SpotifyToken.clientToken()) }

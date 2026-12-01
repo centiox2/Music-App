@@ -339,38 +339,6 @@ class GlowScreenshotTest {
     }
 
     @Test
-    fun wordSyncIsolated() {
-        assumeTrue(System.getenv("GLOW_SHOTS") != null)
-        val found = kotlinx.coroutines.runBlocking {
-            com.music.bitchord.data.lyrics.LyricsRepository.lyrics(
-                "fHI8X4OXluQ", "Blinding Lights", "The Weeknd", 200_000L, null,
-                setOf(com.music.bitchord.data.lyrics.LyricsSource.LRC_RED), listOf(com.music.bitchord.data.lyrics.LyricsSource.LRC_RED), true,
-            )
-        }!!
-        var position by androidx.compose.runtime.mutableLongStateOf(30_000L)
-        GlowPrefs.init(RuntimeEnvironment.getApplication())
-        AppSettings.setThemeMode(ThemeMode.DARK)
-        rule.setContent {
-            GlowTheme {
-                androidx.compose.foundation.layout.Box(
-                    androidx.compose.ui.Modifier.fillMaxSize().background(Glow.colors.base).padding(horizontal = 20.dp, vertical = 40.dp),
-                ) {
-                    com.music.bitchord.ui.glow.lyrics.GlowLyrics(
-                        lyrics = found.lines, checked = true,
-                        positionProvider = { position }, isPlayingProvider = { false },
-                        lyricsOffsetMs = 0, onSeek = {}, onShare = {},
-                    )
-                }
-            }
-        }
-        listOf(30_150L to "76a-word-start", 30_900L to "76b-word-mid", 31_700L to "76c-word-late", 33_000L to "76d-next-line").forEach { (ms, name) ->
-            position = ms
-            settle(8)
-            shot(name)
-        }
-    }
-
-    @Test
     fun meshAccuracy() {
         assumeTrue(System.getenv("GLOW_SHOTS") != null)
         GlowPrefs.init(RuntimeEnvironment.getApplication())
@@ -472,6 +440,57 @@ class GlowScreenshotTest {
     fun pageSettings() {
         launch(playing = true, route = Route.Settings)
         shot("60-settings-tall")
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w400dp-h1900dp-xhdpi")
+    fun redesignedSettings() {
+        launch(playing = true, route = Route.Settings)
+        shot("80-settings-home")
+        listOf(
+            "Appearance" to "81-appearance", "Playback & audio" to "82-playback",
+        ).forEach { (row, name) ->
+            click(row)
+            settle(4)
+            shot(name)
+            rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+            settle(4)
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w400dp-h1900dp-xhdpi")
+    fun lyricsSettingsPages() {
+        launch(playing = true, route = Route.SettingsLyrics)
+        shot("83-lyrics-settings")
+        click("Sources")
+        settle(4)
+        shot("84-lyrics-sources")
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w400dp-h1900dp-xhdpi")
+    fun librarySettings() {
+        launch(playing = true, route = Route.SettingsStorage)
+        shot("85-library-downloads")
+    }
+
+    @Test
+    fun metrolistLyricsPane() {
+        launch(playing = true, positionMs = 62_000L)
+        click("Despacito")
+        click("Lyrics")
+        settle(20)
+        shot("86-lyrics-pane")
+        click("More options")
+        settle(6)
+        // Metrolist's menu: its three primary actions and the timing row.
+        listOf("Edit", "Refetch", "Sources", "Lyrics offset").forEach { label ->
+            rule.waitUntil(10_000) { rule.onAllNodes(hasText(label), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        }
+        click("Sources")
+        settle(4)
+        rule.waitUntil(10_000) { rule.onAllNodes(hasText("Search lyrics"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test

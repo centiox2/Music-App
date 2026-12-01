@@ -18,6 +18,10 @@ object UserLyrics {
 
     fun has(context: Context, videoId: String) = file(context, videoId).exists()
 
+    /** The edit as typed (LRC, rich-sync LRC or plain text), for Metrolist's parser. */
+    fun getText(context: Context, videoId: String): String? =
+        file(context, videoId).takeIf { it.exists() }?.readText()?.takeIf { it.isNotBlank() }
+
     fun get(context: Context, videoId: String): List<LyricLine>? =
         file(context, videoId).takeIf { it.exists() }?.readText()?.let(::parse)
 

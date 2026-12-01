@@ -91,8 +91,19 @@ object PerformanceProfile {
     }
 
     fun setAnimatedBackground(value: Boolean) { _animatedBackground.value = value; put(KEY_BACKGROUND, value) }
-    fun setWordLyrics(value: Boolean) { _wordLyrics.value = value; put(KEY_WORD_LYRICS, value) }
-    fun setLyricsBlur(value: Boolean) { _lyricsBlur.value = value; put(KEY_LYRICS_BLUR, value) }
+    /** Off: Metrolist's "None" animation (whole lines light); on: back to its Apple Music style. */
+    fun setWordLyrics(value: Boolean) {
+        _wordLyrics.value = value
+        put(KEY_WORD_LYRICS, value)
+        val metro = com.metrolist.shared.settings.Settings.shared
+        if (!value) metro.lyricsAnimationStyle = "None" else if (metro.lyricsAnimationStyle == "None") metro.lyricsAnimationStyle = "Apple"
+    }
+
+    fun setLyricsBlur(value: Boolean) {
+        _lyricsBlur.value = value
+        put(KEY_LYRICS_BLUR, value)
+        com.metrolist.shared.settings.Settings.shared.lyricsProgressiveBlur = value
+    }
     fun setImageFade(value: Boolean) { _imageFade.value = value; put(KEY_IMAGE_FADE, value) }
     fun setCoverShadows(value: Boolean) { _coverShadows.value = value; put(KEY_SHADOWS, value) }
     fun setMotion(value: Boolean) { _motion.value = value; put(KEY_MOTION, value) }

@@ -96,6 +96,9 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import com.music.bitchord.ui.glow.lyrics.toLyricLines
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -331,66 +334,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val searchCache = LruCache<String, SearchCacheEntry>(SEARCH_CACHE_ENTRIES)
     private var searchSession: SearchSession? = null
 
-    /** Synced lyrics for whatever is playing; null while unknown or absent. */
-    private val _lyrics = MutableStateFlow<List<LyricLine>?>(null)
-    val lyrics: StateFlow<List<LyricLine>?> = _lyrics.asStateFlow()
-
-    /** Which of the four databases [lyrics] came from, for the panel's credit. */
-    private val _lyricsSource = MutableStateFlow<LyricsSource?>(null)
-    val lyricsSource: StateFlow<LyricsSource?> = _lyricsSource.asStateFlow()
-
     /**
-     * Whether the lookup for the current track has finished. [lyrics] alone
-     * can't tell "still looking" apart from "looked, found nothing" — both
-     * are null — and the player needs that distinction to show "Lyrics not
-     * available" only once it actually means that.
+     * The playing song's lyrics, found and held the way Metrolist does it (see
+     * [com.music.bitchord.ui.glow.lyrics.SonderLyricsSession]). The lyrics view, menu and
+     * dialogs read [lyricsState]; [lyrics] is the same lines in BitChord's model, for
+     * translation, sharing and the editor.
      */
-    private val _lyricsChecked = MutableStateFlow(false)
-    val lyricsChecked: StateFlow<Boolean> = _lyricsChecked.asStateFlow()
+    val lyricsSession = com.music.bitchord.ui.glow.lyrics.SonderLyricsSession(getApplication(), viewModelScope, ::isOnline)
+    val lyricsState: StateFlow<com.music.bitchord.ui.glow.lyrics.SonderLyricsState> = lyricsSession.state
 
-    private var lyricsJob: Job? = null
-    private val manualLyricsJobs = mutableMapOf<LyricsSource, Job>()
+    val lyrics: StateFlow<List<LyricLine>?> = lyricsSession.state
+        .map { state -> state.entries.takeIf { it.isNotEmpty() }?.toLyricLines() }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private val _lyricsProviderStates = MutableStateFlow(
-        LyricsSource.entries.associateWith { LyricsProviderState.NOT_FETCHED },
-    )
-    val lyricsProviderStates: StateFlow<Map<LyricsSource, LyricsProviderState>> =
-        _lyricsProviderStates.asStateFlow()
+    /** Whether the lookup for the current track has finished, found or not. */
+    val lyricsChecked: StateFlow<Boolean> = lyricsSession.state
+        .map { it.checked }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    /** Completed hits are retained for the playing track so choosing one is instant. */
-    private val lyricsProviderResults = ConcurrentHashMap<LyricsSource, LyricsRepository.Result>()
+    /** True while the shown lyrics are the user's own edit. */
+    val lyricsEdited: StateFlow<Boolean> = lyricsSession.state
+        .map { it.edited }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    private data class LyricsRequest(
-        val videoId: String,
-        val title: String,
-        val artist: String,
-        val durationMs: Long,
-        val album: String?,
-        val isVideo: Boolean = false,
-    )
-
-    private var currentLyricsRequest: LyricsRequest? = null
-    private var lyricsGeneration = 0L
-    private var selectedLyricsSource: LyricsSource? = null
-
-    /**
-     * What the loaded lyrics are for. Both the track *and* the settings that
-     * chose them, so switching a source on or off re-runs the lookup rather
-     * than leaving the last answer sitting on a player that would now find a
-     * different one.
-     */
-    private var lyricsFor: List<Any>? = null
-
-    /**
-     * Called as the playing track changes; cheap no-op when already loaded.
-     *
-     * [localUri] is the file this track plays from when it is on the device,
-     * and it is tried before the network: a downloaded track had its lyrics
-     * fetched once already and written into its own file (see `LyricsTag`), so
-     * asking the same servers again is a round trip to arrive at a string that
-     * is on disk — and one that fails outright with the connection off, which
-     * is what made a downloaded song show nothing offline.
-     */
+    /** Called as the playing track changes; cheap no-op when already loaded. */
     fun loadLyrics(
         videoId: String,
         title: String,
@@ -402,366 +372,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         fresh: Boolean = false,
         /** A music video: its "artist" is the uploading channel, so the query is worked out from its title. */
         isVideo: Boolean = false,
-    ) {
-        val sources = if (AppSettings.syncedLyrics.value) {
-            AppSettings.lyricsSources.value
-        } else {
-            emptySet()
-        }
-        // The order is part of what was asked: moving a source up asks again.
-        val orderKey = lyricsOrderKey(sources)
-        val key = lyricsLookupKey(
-            videoId, sources, AppSettings.lyricsSourceOrder.value, AppSettings.prioritizeSyllableSync.value,
-        )
-        if (lyricsFor == key) return
-        // The duration lands a beat after the track, and a database match needs
-        // it. Turned away here rather than inside the job below: claiming the
-        // lookup first and giving it up asynchronously means the very re-trigger
-        // that carries the duration can arrive while the claim still stands, be
-        // dropped as a duplicate, and leave the track marked as being looked up
-        // by nobody — which is what left a paused track loading for ever, since
-        // pausing is when the duration is most likely to arrive a frame late.
-        if (localUri == null && durationMs <= 0L) return
-        lyricsFor = key
-        lyricsGeneration += 1
-        val generation = lyricsGeneration
-        currentLyricsRequest = LyricsRequest(videoId, title, artist, durationMs, album, isVideo)
-        selectedLyricsSource = null
-        manualLyricsJobs.values.forEach(Job::cancel)
-        manualLyricsJobs.clear()
-        lyricsProviderResults.clear()
-        _lyricsProviderStates.value =
-            LyricsSource.entries.associateWith { LyricsProviderState.NOT_FETCHED }
-        _lyrics.value = null
-        _lyricsSource.value = null
-        _lyricsEdited.value = false
-        lyricsJob?.cancel()
-        if (sources.isEmpty()) {
-            // Switched off, or every source unticked. Nothing to look up, and
-            // nothing to say about it — the player drops the lyric strip
-            // rather than reporting a track with no lyrics.
-            _lyricsChecked.value = true
-            return
-        }
-        _lyricsChecked.value = false
-        lyricsJob = viewModelScope.launch {
-            // The user's own corrections beat every source.
-            com.music.bitchord.data.UserLyrics.get(getApplication(), videoId)?.let { edited ->
-                _lyrics.value = edited
-                _lyricsSource.value = null
-                _lyricsEdited.value = true
-                _lyricsChecked.value = true
-                return@launch
-            }
-            // Lyrics found on an earlier play, shown straight away and offline, as long as they
-            // were found under today's source order (or picked by hand). Found under another
-            // order, they are kept only as a fallback while the sources are asked again.
-            val saved = if (fresh) null else withContext(Dispatchers.IO) {
-                com.music.bitchord.data.LyricsCache.getSaved(getApplication(), videoId)
-            }?.takeIf { it.result.source in sources }
-            if (saved != null && (saved.order == orderKey || saved.order == com.music.bitchord.data.LyricsCache.PICKED)) {
-                lyricsProviderResults[saved.result.source] = saved.result
-                _lyricsProviderStates.update { it + (saved.result.source to LyricsProviderState.FOUND) }
-                _lyrics.value = saved.result.lines
-                _lyricsSource.value = saved.result.source
-                _lyricsChecked.value = true
-                return@launch
-            }
-            // A downloaded file carries the lyrics found when it was saved. They are what shows
-            // offline; online, the sources are asked in today's order and these are the fallback.
-            // No duration gate for them: nothing is being matched, they belong to this file.
-            val embedded = localUri?.let { EmbeddedLyrics.forUri(getApplication(), it) }
-            if (embedded != null && !isOnline()) {
-                _lyrics.value = embedded
-                // No source to name: the file records the words, not which service they came from.
-                _lyricsSource.value = null
-                _lyricsChecked.value = true
-                return@launch
-            }
-            if (durationMs <= 0L && embedded == null && saved == null) {
-                // Duration arrives a beat after the track does; wait for it.
-                lyricsFor = null
-                return@launch
-            }
-            val query = com.music.bitchord.data.LyricsQuery.of(title, artist, isVideo)
-            val found = if (durationMs > 0L) fetchInOrder(videoId, query, durationMs, album, sources, generation) else null
-            if (generation != lyricsGeneration) return@launch
-            val selected = selectedLyricsSource?.let(lyricsProviderResults::get) ?: found
-            when {
-                selected != null -> {
-                    _lyrics.value = selected.lines
-                    _lyricsSource.value = selected.source
-                    saveLyrics(videoId, selected, orderKey)
-                }
-                embedded != null -> {
-                    _lyrics.value = embedded
-                    _lyricsSource.value = null
-                }
-                saved != null -> {
-                    _lyrics.value = saved.result.lines
-                    _lyricsSource.value = saved.result.source
-                }
-                else -> {
-                    _lyrics.value = null
-                    _lyricsSource.value = null
-                }
-            }
-            _lyricsChecked.value = true
-        }
-    }
-
-    /** The enabled sources in the order they are asked, and the word-sync preference. */
-    private fun lyricsOrderKey(sources: Set<LyricsSource>): String =
-        (AppSettings.lyricsSourceOrder.value + LyricsSource.offered).distinct()
-            .filter { it in sources && !it.hidden }
-            .joinToString(",") { it.name } + if (AppSettings.prioritizeSyllableSync.value) "+words" else ""
+    ) = lyricsSession.load(videoId, title, artist, durationMs, album, localUri, fresh, isVideo)
 
     private fun isOnline(): Boolean = runCatching {
         val manager = getApplication<android.app.Application>().getSystemService(android.net.ConnectivityManager::class.java)
+        // Any network that reaches the internet counts: a VPN or a captive Wi-Fi isn't always
+        // marked validated, and treating it as offline would skip every lyrics source.
         manager.getNetworkCapabilities(manager.activeNetwork)
-            ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+            ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
     }.getOrDefault(true)
 
-    private fun saveLyrics(videoId: String, result: LyricsRepository.Result, order: String) {
-        viewModelScope.launch(Dispatchers.IO) { com.music.bitchord.data.LyricsCache.put(getApplication(), videoId, result, order) }
-    }
-
-    /**
-     * Every enabled source is asked at once, and the answers are taken in the listener's
-     * order: a source lower down is used only once every source above it has answered with
-     * nothing or run out of time. That keeps the order (asking them one after another, as
-     * Metrolist does, made a slow or empty source at the top hold the lyrics up for 8s each),
-     * and the lyrics come as fast as the best-placed source that has them. With "prefer
-     * word-synced" on, a line-synced answer is held while the sources below it are checked for
-     * word timing.
-     */
-    private suspend fun fetchInOrder(
-        videoId: String,
-        query: com.music.bitchord.data.LyricsQuery,
-        durationMs: Long,
-        album: String?,
-        sources: Set<LyricsSource>,
-        generation: Long,
-    ): LyricsRepository.Result? = kotlinx.coroutines.coroutineScope {
-        val order = (AppSettings.lyricsSourceOrder.value + LyricsSource.offered).distinct()
-            .filter { it in sources && !it.hidden }
-        val wantWords = AppSettings.prioritizeSyllableSync.value
-        val started = android.os.SystemClock.elapsedRealtime()
-        val asked = order.map { source ->
-            source to async(Dispatchers.IO) {
-                kotlinx.coroutines.withTimeoutOrNull(LYRICS_PER_PROVIDER_MS) {
-                    runCatching {
-                        LyricsRepository.lyrics(
-                            videoId, query.title, query.artist, durationMs, album,
-                            sources = setOf(source),
-                            order = listOf(source),
-                            prioritizeSyllableSync = false,
-                            onSourceStarted = { providerStarted(generation, it) },
-                            onSourceResult = { s, r -> providerFinished(generation, s, r) },
-                            onSourceCancelled = { providerCancelled(generation, it) },
-                        )
-                    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
-                }
-            }
-        }
-        var chosen: LyricsRepository.Result? = null
-        val misses = mutableListOf<String>()
-        try {
-            for ((source, job) in asked) {
-                if (generation != lyricsGeneration) break
-                val left = LYRICS_TOTAL_MS - (android.os.SystemClock.elapsedRealtime() - started)
-                val result = if (left > 0) kotlinx.coroutines.withTimeoutOrNull(left) { job.await() } else null
-                if (result == null || result.lines.isEmpty()) {
-                    _lyricsProviderStates.update { states ->
-                        if (states[source] == LyricsProviderState.FETCHING) states + (source to LyricsProviderState.NOT_FOUND) else states
-                    }
-                    misses += source.label
-                    continue
-                }
-                if (!wantWords || result.lines.any { it.isWordSynced }) {
-                    chosen = result
-                    break
-                }
-                if (chosen == null) chosen = result
-            }
-        } finally {
-            asked.forEach { it.second.cancel() }
-        }
-        android.util.Log.i(
-            "Sonder",
-            "lyrics for $videoId: " + (chosen?.source?.label ?: "none") +
-                (if (misses.isNotEmpty()) " (nothing from ${misses.joinToString()})" else "") +
-                " in ${android.os.SystemClock.elapsedRealtime() - started}ms; order ${order.joinToString { it.label }}",
-        )
-        chosen
-    }
-
-    /**
-     * The lyrics menu's search: every enabled provider asked with the title and artist typed in,
-     * all at once, each result reported as it lands. For the songs whose lyrics the automatic
-     * search got wrong or missed, a music video under its uploader's name above all.
-     */
-    fun searchLyrics(title: String, artist: String, onResult: (LyricsRepository.Result) -> Unit, onDone: () -> Unit): Job? {
-        val request = currentLyricsRequest ?: return null
-        val sources = AppSettings.lyricsSources.value.filter { !it.hidden }
-        return viewModelScope.launch {
-            kotlinx.coroutines.supervisorScope {
-                sources.map { source ->
-                    launch {
-                        val found = kotlinx.coroutines.withTimeoutOrNull(LYRICS_SEARCH_PER_PROVIDER_MS) {
-                            runCatching {
-                                LyricsRepository.lyrics(
-                                    request.videoId, title.trim(), artist.trim(), request.durationMs, request.album,
-                                    sources = setOf(source), order = listOf(source),
-                                )
-                            }.getOrNull()
-                        }
-                        if (found != null && found.lines.isNotEmpty()) onResult(found)
-                    }
-                }.forEach { it.join() }
-            }
-            onDone()
-        }
-    }
-
-    /** Shows [result] for the playing track and keeps it, so it comes back next time. */
-    fun useLyrics(result: LyricsRepository.Result) {
-        val request = currentLyricsRequest ?: return
-        lyricsJob?.cancel()
-        lyricsProviderResults[result.source] = result
-        _lyricsProviderStates.update { it + (result.source to LyricsProviderState.FOUND) }
-        selectedLyricsSource = result.source
-        showLyricsResult(result)
-    }
-
-    /** What the automatic search used for the playing track, to start a manual search from. */
-    fun lyricsQuery(): com.music.bitchord.data.LyricsQuery? =
-        currentLyricsRequest?.let { com.music.bitchord.data.LyricsQuery.of(it.title, it.artist, it.isVideo) }
-
-    /**
-     * Selects a provider from the player drawer. Completed hits are applied
-     * from memory; misses are inert; only an untouched provider goes online.
-     */
-    fun selectLyricsProvider(source: LyricsSource) {
-        val request = currentLyricsRequest ?: return
-        when (_lyricsProviderStates.value[source]) {
-            LyricsProviderState.FOUND -> {
-                selectedLyricsSource = source
-                lyricsProviderResults[source]?.let(::showLyricsResult)
-            }
-            LyricsProviderState.FETCHING -> {
-                // Apply it as soon as the already-running automatic attempt completes.
-                selectedLyricsSource = source
-            }
-            LyricsProviderState.NOT_FETCHED, null -> {
-                selectedLyricsSource = source
-                fetchLyricsProvider(request, lyricsGeneration, source)
-            }
-            LyricsProviderState.NOT_FOUND -> Unit
-        }
-    }
-
-    private fun fetchLyricsProvider(
-        request: LyricsRequest,
-        generation: Long,
-        source: LyricsSource,
-    ) {
-        if (manualLyricsJobs[source]?.isActive == true) return
-        // The same cleaned title and artist the automatic search used.
-        val query = com.music.bitchord.data.LyricsQuery.of(request.title, request.artist, request.isVideo)
-        manualLyricsJobs[source] = viewModelScope.launch {
-            LyricsRepository.lyrics(
-                videoId = request.videoId,
-                title = query.title,
-                artist = query.artist,
-                durationMs = request.durationMs,
-                album = request.album,
-                sources = setOf(source),
-                order = listOf(source),
-                prioritizeSyllableSync = false,
-                onSourceStarted = { provider -> providerStarted(generation, provider) },
-                onSourceResult = { provider, result ->
-                    providerFinished(generation, provider, result)
-                },
-                onSourceCancelled = { provider -> providerCancelled(generation, provider) },
-            )
-        }
-    }
-
-    private fun providerStarted(generation: Long, source: LyricsSource) {
-        if (generation != lyricsGeneration) return
-        _lyricsProviderStates.update { it + (source to LyricsProviderState.FETCHING) }
-    }
-
-    private fun providerFinished(
-        generation: Long,
-        source: LyricsSource,
-        result: LyricsRepository.Result?,
-    ) {
-        if (generation != lyricsGeneration) return
-        if (result == null) {
-            _lyricsProviderStates.update { it + (source to LyricsProviderState.NOT_FOUND) }
-            return
-        }
-        lyricsProviderResults[source] = result
-        _lyricsProviderStates.update { it + (source to LyricsProviderState.FOUND) }
-        if (selectedLyricsSource == source) showLyricsResult(result)
-    }
-
-    private fun providerCancelled(generation: Long, source: LyricsSource) {
-        if (generation != lyricsGeneration) return
-        _lyricsProviderStates.update { states ->
-            if (states[source] == LyricsProviderState.FETCHING) {
-                states + (source to LyricsProviderState.NOT_FETCHED)
-            } else {
-                states
-            }
-        }
-        // A tap may have selected a provider while the priority race was still
-        // using it. If that race then cancels the loser, honour the tap with a
-        // dedicated request instead of leaving the row stuck at "Fetching".
-        if (selectedLyricsSource == source) {
-            currentLyricsRequest?.let { fetchLyricsProvider(it, generation, source) }
-        }
-    }
-
-    private val _lyricsEdited = MutableStateFlow(false)
-    /** True while the shown lyrics are the user's own edit. */
-    val lyricsEdited: StateFlow<Boolean> = _lyricsEdited.asStateFlow()
-
     /** Asks every source again for the playing track, as if it had just started. */
-    fun refetchLyrics() {
-        val r = currentLyricsRequest ?: return
-        lyricsFor = null
-        loadLyrics(r.videoId, r.title, r.artist, r.durationMs, r.album, fresh = true, isVideo = r.isVideo)
-    }
+    fun refetchLyrics() = lyricsSession.refetch()
 
     /** Saves the user's edit of the playing track's lyrics and shows it straight away. */
-    fun saveEditedLyrics(text: String) {
-        val r = currentLyricsRequest ?: return
-        val lines = com.music.bitchord.data.UserLyrics.save(getApplication(), r.videoId, text)
-        lyricsJob?.cancel()
-        _lyrics.value = lines
-        _lyricsSource.value = null
-        _lyricsEdited.value = true
-        _lyricsChecked.value = true
-    }
+    fun saveEditedLyrics(text: String) = lyricsSession.saveEdit(text)
 
     /** Drops the user's edit and fetches the lyrics again. */
-    fun resetEditedLyrics() {
-        val r = currentLyricsRequest ?: return
-        com.music.bitchord.data.UserLyrics.remove(getApplication(), r.videoId)
-        refetchLyrics()
-    }
-
-    private fun showLyricsResult(result: LyricsRepository.Result) {
-        // A provider picked by hand is the one to come back to next time, whatever the order.
-        currentLyricsRequest?.let { saveLyrics(it.videoId, result, com.music.bitchord.data.LyricsCache.PICKED) }
-        _lyricsEdited.value = false
-        _lyrics.value = result.lines
-        _lyricsSource.value = result.source
-        _lyricsChecked.value = true
-    }
+    fun resetEditedLyrics() = lyricsSession.removeEdit()
 
     private val _account = MutableStateFlow<Account?>(null)
     val account: StateFlow<Account?> = _account.asStateFlow()
@@ -4126,9 +3754,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun text(id: Int): String = getApplication<Application>().getString(id)
 }
 
-private const val LYRICS_PER_PROVIDER_MS = 8_000L
-private const val LYRICS_TOTAL_MS = 25_000L
-private const val LYRICS_SEARCH_PER_PROVIDER_MS = 15_000L
 /** Waits before each retry of a page's fill-in, as the service's own loader waits. */
 private val FILL_IN_RETRIES_MS = longArrayOf(2_000L, 5_000L, 15_000L)
 

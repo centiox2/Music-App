@@ -123,202 +123,7 @@ internal fun SettingsPage(
     }
 }
 
-private data class SettingEntry(val key: String, val section: String, val row: @Composable () -> Unit)
-
-@Composable
-fun SettingsScreen() {
-    val g = LocalGlow.current
-    val vm = g.vm
-    val c = Glow.colors
-    val account by vm.account.collectAsStateWithLifecycle()
-    val signedIn by vm.signedIn.collectAsStateWithLifecycle()
-    val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
-    val fromArtwork by GlowPrefs.glowFromArtwork.collectAsStateWithLifecycle()
-    val pureBlack by GlowPrefs.pureBlack.collectAsStateWithLifecycle()
-    val reduceMotion by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
-    val lowMemory by AppSettings.lowMemoryMode.collectAsStateWithLifecycle()
-    val startTab by GlowPrefs.startTab.collectAsStateWithLifecycle()
-    val wifiQuality by AppSettings.audioQualityWifi.collectAsStateWithLifecycle()
-    val eqEnabled by AppSettings.equalizerEnabled.collectAsStateWithLifecycle()
-    val eqPreset by AppSettings.equalizerPreset.collectAsStateWithLifecycle()
-    val autoplay by AppSettings.autoplay.collectAsStateWithLifecycle()
-    val synced by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
-    val wifiOnly by AppSettings.wifiOnlyDownloads.collectAsStateWithLifecycle()
-    val lastfmUser by AppSettings.lastfmUsername.collectAsStateWithLifecycle()
-    val lastfmKey by AppSettings.lastfmSessionKey.collectAsStateWithLifecycle()
-    val translate by com.music.bitchord.ui.glow.lyrics.TranslationPrefs.showTranslation.collectAsStateWithLifecycle()
-    val translateProvider by com.music.bitchord.ui.glow.lyrics.TranslationPrefs.provider.collectAsStateWithLifecycle()
-    var query by remember { mutableStateOf("") }
-    var accountMenu by remember { mutableStateOf(false) }
-
-    val entries = listOf(
-        SettingEntry("Theme colour", "Appearance") {
-            SettingRow("Theme colour", icon = Icons.Rounded.Palette, subtitle = "Tints the app with the playing cover", value = if (fromArtwork) "From album art" else "Fixed", chevron = true) { g.push(Route.SettingsTheme) }
-        },
-        SettingEntry("Dark mode", "Appearance") {
-            SettingRow("Dark mode", icon = Icons.Rounded.DarkMode, value = when (theme) { ThemeMode.DARK -> "Always"; ThemeMode.LIGHT -> "Never"; ThemeMode.SYSTEM -> "System" }, chevron = true) { g.push(Route.SettingsTheme) }
-        },
-        SettingEntry("Pure black", "Appearance") {
-            SwitchRow("Pure black", pureBlack, GlowPrefs::setPureBlack, icon = Icons.Rounded.Contrast, subtitle = "Saves battery on OLED screens")
-        },
-        SettingEntry("Reduce motion", "Appearance") {
-            SwitchRow("Reduce motion", reduceMotion, AppSettings::setReduceAnimation, icon = Icons.Rounded.Animation)
-        },
-        SettingEntry("Performance", "Appearance") {
-            SettingRow(
-                "Performance",
-                icon = Icons.Rounded.Memory,
-                subtitle = "Effects, lyrics animation and memory, one switch each. For slow TVs",
-                value = if (lowMemory) "Low-memory" else null,
-                chevron = true,
-            ) { g.push(Route.SettingsPerformance) }
-        },
-        SettingEntry("Start on", "Appearance") {
-            SettingRow("Start on", icon = Icons.Rounded.Home, value = listOf("Home", "Search", "Library")[startTab], chevron = true) {
-                GlowPrefs.setStartTab((startTab + 1) % 3)
-            }
-        },
-        SettingEntry("Audio quality", "Player & audio") {
-            SettingRow("Audio quality", icon = Icons.Rounded.GraphicEq, subtitle = "Streaming and downloads", value = wifiQuality.label, chevron = true) { g.push(Route.SettingsPlayback) }
-        },
-        SettingEntry("Equalizer & audio", "Player & audio") {
-            SettingRow("Equalizer & audio", icon = Icons.Rounded.Tune, value = if (eqEnabled) eqPreset.label() else "Off", chevron = true) { g.push(Route.Equalizer) }
-        },
-        SettingEntry("Autoplay", "Player & audio") {
-            SwitchRow("Autoplay", autoplay, AppSettings::setAutoplay, icon = Icons.Rounded.Autorenew, subtitle = "Keep playing similar songs when the queue ends")
-        },
-        SettingEntry("Playback", "Player & audio") {
-            SettingRow("Playback", icon = Icons.Rounded.PlayCircle, subtitle = "Automix, sound, queue and player", chevron = true) { g.push(Route.SettingsPlaybackOptions) }
-        },
-        SettingEntry("Lyrics sources", "Lyrics") {
-            SettingRow("Lyrics sources", icon = Icons.Rounded.Lyrics, chevron = true) { g.push(Route.SettingsLyrics) }
-        },
-        SettingEntry("Synced lyrics", "Lyrics") {
-            SwitchRow("Synced lyrics", synced, AppSettings::setSyncedLyrics, icon = Icons.Rounded.Lyrics, subtitle = "Follow along line by line")
-        },
-        SettingEntry("Lyrics translation", "Lyrics") {
-            SettingRow("Translation", icon = Icons.Rounded.Translate, value = if (translate) translateProvider.label else "Off", chevron = true) { g.push(Route.SettingsTranslation) }
-        },
-        SettingEntry("Sync now", "Account sync") {
-            val lastSync by GlowPrefs.lastSync.collectAsStateWithLifecycle()
-            SettingRow(
-                "Sync now",
-                icon = Icons.Rounded.Refresh,
-                subtitle = if (!signedIn) "Sign in to sync your library" else if (lastSync == 0L) "Library, playlists and likes" else "Last synced " +
-                    android.text.format.DateUtils.getRelativeTimeSpanString(lastSync, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS),
-            ) { g.syncAccount() }
-        },
-        SettingEntry("Sync automatically", "Account sync") {
-            val auto by GlowPrefs.autoSync.collectAsStateWithLifecycle()
-            SwitchRow("Sync automatically", auto, GlowPrefs::setAutoSync, icon = Icons.Rounded.Autorenew, subtitle = "When you come back to the app after a while. You can also pull down on Library.")
-        },
-        SettingEntry("Downloads & storage", "Downloads") {
-            SettingRow("Downloads & storage", icon = Icons.Rounded.Storage, chevron = true) { g.push(Route.SettingsStorage) }
-        },
-        SettingEntry("Download on Wi-Fi only", "Downloads") {
-            SwitchRow("Download on Wi-Fi only", wifiOnly, AppSettings::setWifiOnlyDownloads, icon = Icons.Rounded.Wifi)
-        },
-        SettingEntry("Last.fm & ListenBrainz", "Scrobbling") {
-            SettingRow("Last.fm & ListenBrainz", icon = Icons.Rounded.Link, value = if (lastfmKey.isNotBlank()) lastfmUser else "Off", chevron = true) { g.push(Route.SettingsLastFm) }
-        },
-        SettingEntry("Privacy", "Privacy & data") {
-            SettingRow("History", icon = Icons.Rounded.History, subtitle = "Pause or clear listening and search history", chevron = true) { g.push(Route.SettingsPrivacy) }
-        },
-        SettingEntry("Listening statistics", "Privacy & data") {
-            SettingRow("Listening statistics", icon = Icons.Rounded.BarChart, subtitle = "Kept on this phone only", chevron = true) { g.push(Route.Statistics) }
-        },
-        SettingEntry("Backup & restore", "Privacy & data") {
-            SettingRow("Backup & restore", icon = Icons.Rounded.Backup, chevron = true) { g.push(Route.SettingsBackup) }
-        },
-        SettingEntry("Logs", "About") {
-            SettingRow("Logs", icon = Icons.Rounded.BugReport, subtitle = "What the app has been doing, and any crashes", chevron = true) { g.push(Route.SettingsLogs) }
-        },
-        SettingEntry("About", "About") {
-            SettingRow("Version", icon = Icons.Rounded.Info, value = BuildConfig.VERSION_NAME)
-        },
-    )
-    val shown = if (query.isBlank()) entries else entries.filter { it.key.contains(query, true) || it.section.contains(query, true) }
-
-    SettingsPage("Settings", large = true, glow = true) {
-        SearchField(query, { query = it }, "Search settings", Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth(), height = 42.dp)
-        Spacer(Modifier.height(10.dp))
-        Row(
-            Modifier
-                .padding(horizontal = 20.dp)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(c.glass)
-                .clickable { if (signedIn) accountMenu = true else g.signInOpen = true }
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            InitialAvatar(account?.name ?: "?", size = 50.dp, imageUrl = account?.thumbnailUrl, background = c.accent, textColor = Color(0xFF111111))
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                GlowText(if (signedIn) account?.name ?: "Your account" else "Sign in", GlowType.titleSmall, maxLines = 1)
-                GlowText(
-                    if (signedIn) account?.email?.ifBlank { null } ?: "Signed in with YouTube Music" else "Sync your library, playlists and likes",
-                    GlowType.secondary,
-                    color = c.textSecondary,
-                    maxLines = 1,
-                )
-            }
-            ChevronRight()
-        }
-        shown.groupBy { it.section }.forEach { (section, rows) ->
-            GroupLabel(section)
-            GlassCard(Modifier.padding(horizontal = 20.dp)) {
-                rows.forEachIndexed { i, entry ->
-                    entry.row()
-                    if (i < rows.lastIndex) CardDivider(start = 58.dp)
-                }
-            }
-        }
-        if (query.isBlank()) {
-            Text(
-                "Sonder is built on BitChord, with parts from Metrolist and ViVi Music (all GPL-3.0). Not affiliated with YouTube or Google.",
-                style = GlowType.caption.copy(fontSize = 12.sp),
-                color = c.textTertiary,
-                modifier = Modifier.padding(20.dp).clickable {
-                    runCatching {
-                        g.context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/kushagrasinghx/BitChord")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    }
-                },
-            )
-        }
-    }
-
-    if (accountMenu) {
-        GlowSheet({ accountMenu = false }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                InitialAvatar(account?.name ?: "?", size = 48.dp, imageUrl = account?.thumbnailUrl, background = c.accent, textColor = Color(0xFF111111))
-                Spacer(Modifier.width(14.dp))
-                Column {
-                    GlowText(account?.name ?: "Your account", GlowType.titleSmall)
-                    GlowText(account?.email.orEmpty(), GlowType.secondary, color = c.textSecondary)
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            MenuRow(Icons.Rounded.SwitchAccount, "Switch channel") {
-                accountMenu = false
-                g.channelPickerAfterSignIn = false
-                g.channelPickerOpen = true
-            }
-            MenuRow(Icons.Rounded.Refresh, "Add another account") {
-                accountMenu = false
-                g.signInOpen = true
-            }
-            MenuRow(Icons.AutoMirrored.Rounded.Logout, "Sign out", danger = true) {
-                accountMenu = false
-                vm.signOut()
-            }
-        }
-    }
-}
-
-private fun EqualizerPreset.label(): String = when (this) {
+internal fun EqualizerPreset.label(): String = when (this) {
     EqualizerPreset.FLAT -> "Flat"
     EqualizerPreset.CUSTOM -> "Custom"
     else -> name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
@@ -334,7 +139,10 @@ fun ThemeScreen() {
     val fromArtwork by GlowPrefs.glowFromArtwork.collectAsStateWithLifecycle()
     val fixed by GlowPrefs.fixedColor.collectAsStateWithLifecycle()
     val pureBlack by GlowPrefs.pureBlack.collectAsStateWithLifecycle()
-    SettingsPage("Theme") {
+    val startTab by GlowPrefs.startTab.collectAsStateWithLifecycle()
+    val reduceMotion by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val lowMemory by AppSettings.lowMemoryMode.collectAsStateWithLifecycle()
+    SettingsPage("Appearance") {
         // Live preview: a small phone wearing the current glow.
         Box(
             Modifier
@@ -358,6 +166,14 @@ fun ThemeScreen() {
                 Spacer(Modifier.height(12.dp))
                 Box(Modifier.size(32.dp).clip(CircleShape).background(c.primary))
             }
+        }
+        GroupLabel("Mode")
+        Segmented(listOf("System", "Dark", "Light"), when (theme) { ThemeMode.SYSTEM -> 0; ThemeMode.DARK -> 1; ThemeMode.LIGHT -> 2 }, Modifier.padding(horizontal = 20.dp)) {
+            AppSettings.setThemeMode(listOf(ThemeMode.SYSTEM, ThemeMode.DARK, ThemeMode.LIGHT)[it])
+        }
+        Spacer(Modifier.height(10.dp))
+        Box(Modifier.padding(horizontal = 6.dp)) {
+            SwitchRow("Pure black", pureBlack, GlowPrefs::setPureBlack, subtitle = "Saves battery on OLED screens")
         }
         GroupLabel("Colour")
         GlassCard(Modifier.padding(horizontal = 20.dp)) {
@@ -407,89 +223,24 @@ fun ThemeScreen() {
                 GlowSlider(value = shadow, onValueChange = { GlowPrefs.setCoverShadow((it * 20).roundToInt() / 20f) })
             }
         }
-        GroupLabel("Mode")
-        Segmented(listOf("System", "Dark", "Light"), when (theme) { ThemeMode.SYSTEM -> 0; ThemeMode.DARK -> 1; ThemeMode.LIGHT -> 2 }, Modifier.padding(horizontal = 20.dp)) {
-            AppSettings.setThemeMode(listOf(ThemeMode.SYSTEM, ThemeMode.DARK, ThemeMode.LIGHT)[it])
-        }
-        Spacer(Modifier.height(10.dp))
-        Box(Modifier.padding(horizontal = 6.dp)) {
-            SwitchRow("Pure black", pureBlack, GlowPrefs::setPureBlack, subtitle = "Saves battery on OLED screens")
-        }
-    }
-}
 
-// ---- Lyrics sources ----
-
-/**
- * Moves the source shown at [from] to [to] among the [shown] ones. The stored order also holds
- * sources this list doesn't show; moving within that list used to swap with a hidden one, so a
- * tap on an arrow could change nothing that could be seen.
- */
-internal fun moveSource(shown: List<LyricsSource>, order: List<LyricsSource>, from: Int, to: Int): List<LyricsSource> {
-    if (from !in shown.indices || to !in shown.indices) return order
-    val moved = shown.toMutableList().apply { add(to, removeAt(from)) }
-    return moved + order.filterNot { it in moved }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun LyricsSourcesScreen() {
-    val c = Glow.colors
-    val order by AppSettings.lyricsSourceOrder.collectAsStateWithLifecycle()
-    val enabled by AppSettings.lyricsSources.collectAsStateWithLifecycle()
-    val syllable by AppSettings.prioritizeSyllableSync.collectAsStateWithLifecycle()
-    val synced by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
-    val offset by AppSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
-    val sources = order.filter { it in LyricsSource.offered }
-    SettingsPage("Lyrics sources") {
-        Text(
-            "The app tries each source from top to bottom and uses the first one that has lyrics. Use the arrows to change the order.",
-            style = GlowType.bodyRegular.copy(fontSize = 16.sp),
-            color = c.textSecondary,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-        )
+        GroupLabel("Layout and motion")
         GlassCard(Modifier.padding(horizontal = 20.dp)) {
-            sources.forEachIndexed { i, source ->
-                Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${i + 1}", style = GlowType.body.copy(fontWeight = FontWeight.SemiBold), color = c.textSecondary, modifier = Modifier.width(26.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(source.label, style = GlowType.bodyRegular.copy(fontSize = 16.sp), color = c.text)
-                        Text(if (source.wordSynced) "Synced · word-by-word" else source.detail, style = GlowType.secondary, color = c.textSecondary, maxLines = 2)
-                    }
-                    GlowSwitch(source in enabled, { on ->
-                        AppSettings.setLyricsSources(if (on) enabled + source else enabled - source)
-                    })
-                    Column {
-                        IconTap(Icons.Rounded.ArrowUpward, "Move up", size = 30.dp, iconSize = 18.dp, enabled = i > 0) {
-                            AppSettings.setLyricsSourceOrder(moveSource(sources, order, i, i - 1))
-                        }
-                        IconTap(Icons.Rounded.ArrowDownward, "Move down", size = 30.dp, iconSize = 18.dp, enabled = i < sources.lastIndex) {
-                            AppSettings.setLyricsSourceOrder(moveSource(sources, order, i, i + 1))
-                        }
-                    }
-                }
-                if (i < sources.lastIndex) CardDivider()
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                Text("Open on", style = GlowType.bodyRegular.copy(fontSize = 16.sp), color = c.text)
+                Spacer(Modifier.height(8.dp))
+                Segmented(listOf("Home", "Search", "Library"), startTab) { GlowPrefs.setStartTab(it) }
             }
+            CardDivider()
+            SwitchRow("Reduce motion", reduceMotion, AppSettings::setReduceAnimation, subtitle = "Fewer animations across the app")
+            CardDivider()
+            SettingRow(
+                "Performance",
+                subtitle = "Effects and memory, one switch each. For slow phones and TVs",
+                value = if (lowMemory) "Low-memory" else null,
+                chevron = true,
+            ) { g.push(Route.SettingsPerformance) }
         }
-        Spacer(Modifier.height(8.dp))
-        Box(Modifier.padding(horizontal = 6.dp)) {
-            Column {
-                SwitchRow("Synced lyrics", synced, AppSettings::setSyncedLyrics, subtitle = "Follow along line by line")
-                SwitchRow("Prefer word-by-word", syllable, AppSettings::setPrioritizeSyllableSync, subtitle = "Use karaoke timing when a source has it")
-            }
-        }
-        GroupLabel("Timing offset")
-        Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            GlowSlider(
-                value = offset.toFloat(),
-                onValueChange = { AppSettings.setLyricsOffsetMs((it / 100).roundToInt() * 100) },
-                valueRange = AppSettings.MIN_LYRICS_OFFSET_MS.toFloat()..AppSettings.MAX_LYRICS_OFFSET_MS.toFloat(),
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(12.dp))
-            Text("%+.1f s".format(offset / 1000f), style = GlowType.body, color = c.text, modifier = Modifier.width(60.dp))
-        }
-        LyricsDisplaySection()
     }
 }
 
@@ -523,7 +274,35 @@ fun StorageScreen() {
     val total = (downloads + songCache + images).coerceAtLeast(1L)
     var confirm by remember { mutableStateOf<String?>(null) }
 
-    SettingsPage("Downloads & storage") {
+    val signedIn by g.vm.signedIn.collectAsStateWithLifecycle()
+    val lastSync by GlowPrefs.lastSync.collectAsStateWithLifecycle()
+    val autoSync by GlowPrefs.autoSync.collectAsStateWithLifecycle()
+    val wifiOnly by AppSettings.wifiOnlyDownloads.collectAsStateWithLifecycle()
+    SettingsPage("Library & downloads") {
+        GroupLabel("Your library")
+        GlassCard(Modifier.padding(horizontal = 20.dp)) {
+            SettingRow(
+                "Sync now",
+                icon = Icons.Rounded.Refresh,
+                subtitle = if (!signedIn) "Sign in to sync your library" else if (lastSync == 0L) "Library, playlists and likes" else "Last synced " +
+                    android.text.format.DateUtils.getRelativeTimeSpanString(lastSync, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS),
+            ) { g.syncAccount() }
+            CardDivider(start = 58.dp)
+            SwitchRow("Sync automatically", autoSync, GlowPrefs::setAutoSync, icon = Icons.Rounded.Autorenew, subtitle = "When you come back to the app after a while. You can also pull down on Library.")
+        }
+        GroupLabel("Downloads")
+        val quality0 by AppSettings.downloadQuality.collectAsStateWithLifecycle()
+        val downloadLiked0 by GlowPrefs.downloadLiked.collectAsStateWithLifecycle()
+        GlassCard(Modifier.padding(horizontal = 20.dp)) {
+            SettingRow("Manage downloads", icon = Icons.Rounded.Download, chevron = true) { g.push(Route.Downloads) }
+            CardDivider(start = 58.dp)
+            SwitchRow("Download on Wi-Fi only", wifiOnly, AppSettings::setWifiOnlyDownloads, icon = Icons.Rounded.Wifi)
+            CardDivider(start = 58.dp)
+            SwitchRow("Download songs you like", downloadLiked0, GlowPrefs::setDownloadLiked, icon = Icons.Rounded.Album, subtitle = "Liking a song saves it for offline too")
+            CardDivider(start = 58.dp)
+            SettingRow("Download quality", icon = Icons.Rounded.GraphicEq, value = quality0.label, chevron = true) { g.push(Route.SettingsPlayback) }
+        }
+        GroupLabel("Storage")
         Column(
             Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.glass).padding(16.dp),
         ) {
@@ -584,15 +363,8 @@ fun StorageScreen() {
             color = c.textSecondary,
             modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
         )
-        val quality by AppSettings.downloadQuality.collectAsStateWithLifecycle()
-        val downloadLiked by GlowPrefs.downloadLiked.collectAsStateWithLifecycle()
+        GroupLabel("Clean up")
         GlassCard(Modifier.padding(horizontal = 20.dp)) {
-            SwitchRow("Download songs you like", downloadLiked, GlowPrefs::setDownloadLiked, subtitle = "Liking a song saves it for offline too")
-            CardDivider()
-            SettingRow("Manage downloads", chevron = true) { g.push(Route.Downloads) }
-            CardDivider()
-            SettingRow("Download quality", value = quality.label, chevron = true) { g.push(Route.SettingsPlayback) }
-            CardDivider()
             SettingRow("Clear song cache", titleColor = c.danger) { confirm = "song" }
             CardDivider()
             SettingRow("Clear image cache", titleColor = c.danger) { confirm = "image" }
@@ -622,7 +394,10 @@ fun StorageScreen() {
                 if (which == "song") {
                     AudioCache.clear { refresh++ }
                 } else if (which == "lyrics") {
-                    scope.launch(Dispatchers.IO) { com.music.bitchord.data.LyricsCache.clear(context) }
+                    scope.launch(Dispatchers.IO) {
+                        com.music.bitchord.data.LyricsCache.clear(context)
+                        com.metrolist.shared.repository.SonderLyricsRepository.clearSaved()
+                    }
                 } else {
                     scope.launch(Dispatchers.IO) {
                         SingletonImageLoader.get(context).diskCache?.clear()

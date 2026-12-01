@@ -376,7 +376,9 @@ private fun GlowRoot(state: GlowState) {
                     is Route.StatsList -> StatsListScreen(route)
                     Route.Settings -> SettingsScreen()
                     Route.SettingsTheme -> ThemeScreen()
-                    Route.SettingsLyrics -> LyricsSourcesScreen()
+                    Route.SettingsLyrics -> LyricsSettingsScreen()
+                    Route.SettingsLyricsSources -> LyricsSourcesScreen()
+                    Route.SettingsLyricsRomanization -> LyricsRomanizationScreen()
                     Route.SettingsTranslation -> TranslationSettingsScreen()
                     Route.SettingsPlaybackOptions -> PlaybackSettingsScreen()
                     Route.SettingsPerformance -> PerformanceSettingsScreen()
@@ -400,7 +402,7 @@ private fun GlowRoot(state: GlowState) {
             Route.Settings, Route.SettingsTheme, Route.SettingsLyrics, Route.SettingsStorage,
             Route.SettingsLastFm, Route.SettingsPlayback, Route.Equalizer, Route.JoinSession,
             Route.SettingsTranslation, Route.SettingsPlaybackOptions, Route.SettingsPrivacy, Route.SettingsBackup,
-            Route.SettingsLogs, Route.SettingsPerformance,
+            Route.SettingsLogs, Route.SettingsPerformance, Route.SettingsLyricsSources, Route.SettingsLyricsRomanization,
         ) || state.top is Route.EditPlaylist || state.top is Route.LogView || state.top is Route.Discography
         if (!chromeHidden) {
             Column(
@@ -535,8 +537,8 @@ private fun GlowRoot(state: GlowState) {
     }
     if (state.sleepTimerOpen) SleepTimerSheet(onDismiss = { state.sleepTimerOpen = false })
     if (state.lyricsMenuOpen) LyricsMenuSheet(onDismiss = { state.lyricsMenuOpen = false })
-    if (state.lyricsSearchOpen) LyricsSearch(onDismiss = { state.lyricsSearchOpen = false })
-    if (state.lyricsEditorOpen) LyricsEditor(onDismiss = { state.lyricsEditorOpen = false })
+    if (state.lyricsOffsetOpen) LyricsOffsetSheet(onDismiss = { state.lyricsOffsetOpen = false })
+    if (state.lyricsEditorOpen) LyricsEditor(state.lyricsEditorText, onDismiss = { state.lyricsEditorOpen = false })
     state.songDetails?.let { song -> SongDetailsSheet(song, onDismiss = { state.songDetails = null }) }
     if (state.channelPickerOpen && signedIn) {
         ChannelPickerSheet(state.channelPickerAfterSignIn, onDismiss = { state.channelPickerOpen = false })

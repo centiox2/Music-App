@@ -84,7 +84,8 @@ The old BitChord UI was removed in the first round. `ui/` now holds only `MainVi
 | `Sheets.kt` | Song menu, save-to-playlist, new playlist, sleep timer, song details |
 | `LyricsMenu.kt` | Lyrics menu (Metrolist style): source picker, refetch, edit, offset, translation |
 | `DevicesScreen.kt` | Output devices, Listen Together, volume slider |
-| `SettingsScreens.kt`, `SettingsMore.kt` | Settings home and sub-pages (theme, playback, storage, lyrics, translation, privacy, backup, Last.fm/ListenBrainz…) |
+| `SettingsHome.kt` | Settings home: account, area rows (Appearance, Playback & audio, Lyrics, Library & downloads, Scrobbling, Privacy & backup, Performance, Logs) and a search over every setting |
+| `SettingsScreens.kt`, `SettingsMore.kt`, `SettingsLyrics.kt` | Settings sub-pages (theme, playback, storage, lyrics, translation, privacy, backup, Last.fm/ListenBrainz…) |
 | `LogsScreen.kt` | Settings → Logs list and the log viewer |
 | `SignInScreens.kt` | Onboarding and sign-in |
 | `lyrics/GlowLyrics.kt`, `LyricsLine.kt`, `LyricsModel.kt` | Metrolist lyrics view: word/syllable sync, background vocals, scrolling, selection/share |
@@ -185,7 +186,32 @@ the reconstructed implementation:
 - `artCandidates()`: YouTube video thumbnails fall back maxres → hq720 → sd → hq (≤200px rows use
   mq/hq).
 
-### 5.6 Lyrics
+### 5.6 Lyrics (Metrolist KMP port, latest round)
+The lyrics are now Metrolist KMP's own code, under `app/src/main/java/com/metrolist/shared/`
+(same packages as upstream, so later Metrolist changes can be copied over file by file):
+- **View and effects:** `ui/components/lyrics/` (LyricsView, Lines, the word styles in `words/`:
+  Apple, Braccato, Expressive, Simple, None; glyph glow masks, progressive blur, plus-lighter,
+  spring scroll, interval indicator). Shown by `LyricsPane` in `PlayerScreen.kt` inside
+  `MetrolistTheme` (Material colours taken from Sonder's palette).
+- **Menu and dialogs:** `ui/menu/` (LyricsMenu, Choose lyrics, Search) and `LyricsOffsetEditor`,
+  fed by `ui/glow/LyricsMenu.kt`. Per-song timing offsets are kept in `metrolist_lyrics_offsets`.
+- **Fetching:** `api/lyrics/*Provider.kt` + `LyricsClient`, and `repository/SonderLyricsRepository`
+  (Metrolist's `getLyrics`: user edit → saved copy → sources in Metrolist's order, 10 s each, a
+  week-long saved miss; files in `filesDir/metrolist_lyrics`). YouTube lyrics/captions go through
+  Sonder's own Innertube (`SonderYouTubeLyrics`). **Lyprio** (Metrolist's signed service) is off
+  unless `LYPRIO_BASE_URL` and `LYPRIO_HMAC_KEY` are given at build time.
+- **State:** `ui/glow/lyrics/SonderLyricsSession.kt`, owned by `MainViewModel` (`lyricsState`).
+  `vm.lyrics` (BitChord's model) is derived from it for translation and the editor.
+- **Settings:** `settings/Settings.kt` holds Metrolist's lyrics preferences (Compose state, prefs file
+  `metrolist_lyrics`); pages in `ui/glow/SettingsLyrics.kt`. Romanization uses glyphmind (JitPack).
+- Resources, icons and a few Metrolist UI helpers are small adapters (`generated/resources/Res.kt`
+  is English text from Metrolist's strings; `SonderCompat.kt`, `PopupVisibility.kt`, etc.).
+- Material3 is pinned to 1.5.0-alpha18 (expressive APIs; later builds need AGP 9.1).
+- Live check: `LYRICS_LIVE=1 ./gradlew :app:testDevDebugUnitTest --tests '*MetrolistLyricsPortTest*'`.
+
+The notes below describe the previous (Sonder-built) lyrics engine, kept for history.
+
+### 5.6a Lyrics (previous engine)
 - Engine: Metrolist port (`ui/glow/lyrics`). Word and syllable sync, background vocals,
   auto-scroll, tap to seek, selection and share.
 - **Parsing is Metrolist only.** `lyrics/MetrolistLyricsParser.kt` is a verbatim port of Metrolist's

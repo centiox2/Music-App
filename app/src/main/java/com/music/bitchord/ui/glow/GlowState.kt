@@ -39,6 +39,8 @@ sealed interface Route {
     data object Settings : Route
     data object SettingsTheme : Route
     data object SettingsLyrics : Route
+    data object SettingsLyricsSources : Route
+    data object SettingsLyricsRomanization : Route
     data object SettingsTranslation : Route
     data object SettingsPlaybackOptions : Route
     data object SettingsPerformance : Route
@@ -93,6 +95,9 @@ class GlowState(
     var lyricsSearchOpen by mutableStateOf(false)
     var lyricsMenuOpen by mutableStateOf(false)
     var lyricsEditorOpen by mutableStateOf(false)
+    /** What the lyrics editor opens with (the lyrics as Metrolist prepares them for editing). */
+    var lyricsEditorText by mutableStateOf("")
+    var lyricsOffsetOpen by mutableStateOf(false)
 
     /** How far the open player has been pulled down, in px; it follows the finger. */
     var playerDrag by androidx.compose.runtime.mutableFloatStateOf(0f)

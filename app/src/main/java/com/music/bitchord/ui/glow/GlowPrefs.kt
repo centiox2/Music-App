@@ -121,6 +121,16 @@ object GlowPrefs {
 
     fun init(context: Context) {
         com.music.bitchord.ui.glow.lyrics.TranslationPrefs.init(context)
+        com.metrolist.shared.settings.Settings.init(context)
+        com.metrolist.shared.repository.SonderLyricsRepository.init(context)
+        // Once: a phone or TV that had word-by-word lyrics or the blur turned off keeps them off.
+        val perfSync = context.getSharedPreferences("metrolist_lyrics", android.content.Context.MODE_PRIVATE)
+        if (!perfSync.getBoolean("performance_synced", false)) {
+            val p = com.music.bitchord.data.PerformanceProfile
+            if (!p.wordLyrics.value) com.metrolist.shared.settings.Settings.shared.lyricsAnimationStyle = "None"
+            if (!p.lyricsBlur.value) com.metrolist.shared.settings.Settings.shared.lyricsProgressiveBlur = false
+            perfSync.edit().putBoolean("performance_synced", true).apply()
+        }
         if (prefs != null) return
         val p = context.applicationContext.getSharedPreferences("cover_glow", Context.MODE_PRIVATE)
         prefs = p

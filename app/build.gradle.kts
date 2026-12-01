@@ -92,6 +92,13 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+        // Lyprio (Metrolist's signed lyrics service): off unless both are supplied at build time,
+        // as gradle properties or environment variables. Never committed.
+        fun buildSecret(name: String): String =
+            (project.findProperty(name) as String?)?.takeIf { it.isNotBlank() } ?: System.getenv(name).orEmpty()
+        buildConfigField("String", "LYPRIO_BASE_URL", "\"${buildSecret("LYPRIO_BASE_URL").replace("\"", "")}\"")
+        buildConfigField("String", "LYPRIO_HMAC_KEY", "\"${buildSecret("LYPRIO_HMAC_KEY").replace("\"", "")}\"")
+
         // Last.fm credentials are supplied locally and never committed.
         buildConfigField("String", "LASTFM_API_KEY", "\"${lastfmApiKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         buildConfigField("String", "LASTFM_SECRET", "\"${lastfmSecret.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
@@ -303,11 +310,13 @@ dependencies {
     // foundation depends on ui, not the reverse — and this exact pairing was
     // already in effect (foundation was reaching 1.10.0 transitively through
     // the liquid-glass library before that dependency was removed).
-    implementation("androidx.compose.foundation:foundation:1.10.0")
+    implementation("androidx.compose.foundation:foundation:1.11.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.material3:material3")
+    // 1.5 (the last pre-release that builds with this Android Gradle plugin): the expressive components (loading indicators, wavy progress, button groups,
+    // motion scheme) the lyrics view, menu and dialogs ported from Metrolist use.
+    implementation("androidx.compose.material3:material3:1.5.0-alpha18")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.navigation:navigation-compose:2.8.5")
@@ -379,6 +388,11 @@ dependencies {
     // Ktor and serialization are held at InnerTubeX's versions (below) so the
     // upgrade it forces is explicit rather than resolved behind our backs.
     implementation("io.ktor:ktor-client-core:3.5.2")
+    // Metrolist's LrcLib provider reads Lyricsfile documents (YAML).
+    implementation("com.charleskorn.kaml:kaml:0.104.0")
+    // Metrolist's lyrics romanization (Japanese, Korean, Chinese, Cyrillic, Indic…).
+    implementation("com.github.nyxiereal.glyphmind:glyphmind:0.1.1")
+    implementation("io.ktor:ktor-client-encoding:3.5.2")
     implementation("io.ktor:ktor-client-okhttp:3.5.2")
     implementation("io.ktor:ktor-client-content-negotiation:3.5.2")
     implementation("io.ktor:ktor-serialization-kotlinx-json:3.5.2")

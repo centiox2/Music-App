@@ -1,5 +1,11 @@
 package com.music.bitchord.ui.glow
 
+import androidx.compose.material.icons.rounded.BarChart
+
+import androidx.compose.material.icons.rounded.Tune
+
+import androidx.compose.material.icons.rounded.GraphicEq
+
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -191,41 +197,6 @@ fun TranslationSettingsScreen() {
     }
 }
 
-// ---- Lyrics display ----
-
-@Composable
-fun LyricsDisplaySection() {
-    val c = Glow.colors
-    val g = LocalGlow.current
-    val size by GlowPrefs.lyricsTextSize.collectAsStateWithLifecycle()
-    val keepOn by GlowPrefs.lyricsKeepScreenOn.collectAsStateWithLifecycle()
-    val show by TranslationPrefs.showTranslation.collectAsStateWithLifecycle()
-    val provider by TranslationPrefs.provider.collectAsStateWithLifecycle()
-    GroupLabel("Display")
-    GlassCard(Modifier.padding(horizontal = 20.dp)) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Text size", style = GlowType.bodyRegular.copy(fontSize = 16.sp), color = c.text, modifier = Modifier.weight(1f))
-                Text("${size.roundToInt()}", style = GlowType.body, color = c.textSecondary)
-            }
-            GlowSlider(
-                value = size,
-                onValueChange = { GlowPrefs.setLyricsTextSize(it.roundToInt().toFloat()) },
-                valueRange = 20f..40f,
-            )
-            Text(
-                "Lyrics",
-                style = GlowType.lyric.copy(fontSize = size.sp, lineHeight = (size * 1.25f).sp),
-                color = c.text,
-            )
-        }
-        CardDivider()
-        SwitchRow("Keep screen on", keepOn, GlowPrefs::setLyricsKeepScreenOn, subtitle = "While lyrics are open")
-        CardDivider()
-        SettingRow("Translation", value = if (show) provider.label else "Off", chevron = true) { g.push(Route.SettingsTranslation) }
-    }
-}
-
 // ---- Playback behaviour (BitChord's player options) ----
 
 @Composable
@@ -248,7 +219,16 @@ fun PlaybackSettingsScreen() {
     val swipeMini by GlowPrefs.swipeMiniPlayer.collectAsStateWithLifecycle()
     val haptics by GlowPrefs.haptics.collectAsStateWithLifecycle()
 
-    SettingsPage("Playback") {
+    val g = LocalGlow.current
+    val wifiQuality by AppSettings.audioQualityWifi.collectAsStateWithLifecycle()
+    val eqEnabled by AppSettings.equalizerEnabled.collectAsStateWithLifecycle()
+    val eqPreset by AppSettings.equalizerPreset.collectAsStateWithLifecycle()
+    SettingsPage("Playback & audio") {
+        GlassCard(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+            SettingRow("Audio quality", icon = Icons.Rounded.GraphicEq, subtitle = "Streaming and downloads", value = wifiQuality.label, chevron = true) { g.push(Route.SettingsPlayback) }
+            CardDivider(start = 58.dp)
+            SettingRow("Equalizer", icon = Icons.Rounded.Tune, value = if (eqEnabled) eqPreset.label() else "Off", chevron = true) { g.push(Route.Equalizer) }
+        }
         GroupLabel("Queue")
         GlassCard(Modifier.padding(horizontal = 20.dp)) {
             SwitchRow("Autoplay", autoplay, AppSettings::setAutoplay, subtitle = "Keep playing similar songs when the queue ends")
@@ -317,8 +297,8 @@ fun PerformanceSettingsScreen() {
     val P = com.music.bitchord.data.PerformanceProfile
     val lowMemory by AppSettings.lowMemoryMode.collectAsStateWithLifecycle()
     val background by P.animatedBackground.collectAsStateWithLifecycle()
-    val wordLyrics by P.wordLyrics.collectAsStateWithLifecycle()
-    val lyricsBlur by P.lyricsBlur.collectAsStateWithLifecycle()
+    val wordLyrics = com.metrolist.shared.settings.Settings.shared.lyricsAnimationStyle != "None"
+    val lyricsBlur = com.metrolist.shared.settings.Settings.shared.lyricsProgressiveBlur
     val fade by P.imageFade.collectAsStateWithLifecycle()
     val shadows by P.coverShadows.collectAsStateWithLifecycle()
     val motion by P.motion.collectAsStateWithLifecycle()
@@ -404,7 +384,12 @@ fun PrivacyScreen() {
     val history by PlayHistory.entries.collectAsStateWithLifecycle()
     val searches by SearchHistory.recent.collectAsStateWithLifecycle()
     var confirm by remember { mutableStateOf<String?>(null) }
-    SettingsPage("Privacy") {
+    SettingsPage("Privacy & backup") {
+        GlassCard(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+            SettingRow("Listening statistics", icon = Icons.Rounded.BarChart, subtitle = "Kept on this phone only", chevron = true) { g.push(Route.Statistics) }
+            CardDivider(start = 58.dp)
+            SettingRow("Backup & restore", icon = Icons.Rounded.Backup, subtitle = "Settings, statistics, history and lyrics", chevron = true) { g.push(Route.SettingsBackup) }
+        }
         GroupLabel("Listening history")
         GlassCard(Modifier.padding(horizontal = 20.dp)) {
             SwitchRow("Pause listening history", pauseListen, GlowPrefs::setPauseListenHistory, icon = Icons.Rounded.History, subtitle = "Songs you play aren't added to History on this phone")
