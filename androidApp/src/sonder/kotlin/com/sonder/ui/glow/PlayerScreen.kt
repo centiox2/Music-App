@@ -1,6 +1,5 @@
 package com.sonder.ui.glow
 
-import androidx.compose.animation.core.spring
 import com.metrolist.shared.settings.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloat
@@ -613,20 +612,11 @@ private fun Artwork(song: Song, modifier: Modifier) {
     var dragX by remember { mutableFloatStateOf(0f) }
     val offset by animateFloatAsState(dragX, label = "swipe")
     val shadow by animateFloatAsState(if (g.player.isPlaying) 1f else 0.4f, tween(500), label = "artShadow")
-    // Paused, the cover settles back a little; playing, it springs forward again.
-    val reduceMotion = rememberReduceMotion()
-    val presence by animateFloatAsState(
-        if (g.player.isPlaying || reduceMotion) 1f else 0.9f,
-        spring(dampingRatio = 0.62f, stiffness = 260f),
-        label = "artPresence",
-    )
     Box(
         modifier
             .graphicsLayer {
                 translationX = offset * 0.35f
                 rotationZ = offset * 0.004f
-                scaleX = presence
-                scaleY = presence
             }
             .coverShadow(12.dp, weight = 0.55f + 0.45f * shadow)
             .pullToClose(g)
