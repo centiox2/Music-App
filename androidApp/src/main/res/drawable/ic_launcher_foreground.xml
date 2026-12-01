@@ -1,17 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sonder: a quarter rest in mint, from sonder-icon-dark.svg, centred in the adaptive safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:height="108dp"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
-    android:viewportWidth="30.0"
-    android:viewportHeight="32.0">
-    <group
-        android:scaleX="0.47"
-        android:scaleY="0.5"
-        android:translateX="7.8"
-        android:translateY="8.0">
-        <path
-            android:fillColor="#00000000"
-            android:pathData="M9.5,15.5L3.707,21.293C3.317,21.684 3.317,22.317 3.707,22.707L9.293,28.293C9.683,28.684 10.317,28.684 10.707,28.293L16.707,22.293C16.895,22.105 17,21.851 17,21.586V4.468C17,3.578 18.074,3.132 18.705,3.759L28,13"
-            android:strokeColor="@color/ic_launcher_glyph"
-            android:strokeWidth="5.0" />
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:scaleX="0.44" android:scaleY="0.44" android:translateX="10.00" android:translateY="10.00">
+        <path android:pathData="M77.2 133.2Q77.2 125.7 82.1 121.8Q87.0 117.9 93.6 117.9Q97.9 117.9 104.0 120.3L79.4 88.0Q96.8 72.3 96.8 59.9Q96.8 50.1 85.1 35.0H94.9L122.8 69.0Q104.7 90.4 104.7 100.9Q104.7 110.9 121.7 131.2L118.2 136.2Q109.5 131.2 103.6 131.2Q95.7 131.2 95.7 140.8Q95.7 150.4 104.3 160.2L101.2 165.0Q77.2 147.1 77.2 133.2Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="77" android:startY="35" android:endX="123" android:endY="165">
+                    <item android:offset="0" android:color="#FFE6F2EA"/>
+                    <item android:offset="1" android:color="#FF5FB3AD"/>
+                </gradient>
+            </aapt:attr>
+        </path>
     </group>
 </vector>
