@@ -41,6 +41,7 @@ adb install -r "$APK"
 # Debug builds carry a .debug suffix.
 PKG=$(adb shell pm list packages | grep -o "com.coverglow.music[.a-z]*" | head -1)
 echo "package $PKG"
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
 adb logcat -c
 adb shell settings put global window_animation_scale 1
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null
@@ -49,6 +50,10 @@ shot launch
 dump > "$OUT/launch.xml"
 
 tap "Continue without an account" && sleep 3
+shot onboarding
+# The Cover Glow onboarding (notifications, then the rest): skip it.
+tap Skip && sleep 3
+tap "Not now" && sleep 3
 adb shell dumpsys gfxinfo $PKG reset > /dev/null
 sleep 20
 shot home
