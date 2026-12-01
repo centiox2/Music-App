@@ -1,5 +1,10 @@
 package com.sonder.ui.glow
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.foundation.border
 import androidx.compose.animation.shrinkVertically
@@ -185,23 +190,34 @@ private fun GlowRoot(state: GlowState) {
     val lyricsSources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
     // Lyrics are looked up once the player has been opened, not at launch: the lookup races every
     // provider at once and was competing with Home for the network while the app was starting.
-    var lyricsWanted by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var lyricsWanted by remember { mutableStateOf(false) }
     LaunchedEffect(state.playerOpen) { if (state.playerOpen) lyricsWanted = true }
     val lyricsOrder by AppSettings.lyricsSourceOrder.collectAsStateWithLifecycle()
     val preferWordSync by AppSettings.prioritizeSyllableSync.collectAsStateWithLifecycle()
-    LaunchedEffect(player.song?.videoId, player.durationMs, syncedLyrics, lyricsSources, lyricsOrder, preferWordSync, lyricsWanted) {
+    // Keyed on the song, not its duration: the duration arrives a moment after the song, and keying
+    // on it fetched the lyrics twice and blanked them in between.
+    val currentPlayer by rememberUpdatedState(player)
+    var lyricsSettingsSeen by remember { mutableStateOf<List<Any?>?>(null) }
+    LaunchedEffect(player.song?.videoId, syncedLyrics, lyricsSources, lyricsOrder, preferWordSync, lyricsWanted) {
         if (!lyricsWanted) return@LaunchedEffect
-        player.song?.let {
-            vm.loadLyrics(
-                it.videoId,
-                it.title,
-                it.artist,
-                player.durationMs.takeIf { ms -> ms > 0L } ?: it.durationMillis(),
-                it.albumName,
-                it.localUri,
-                isVideo = it.isVideoOrigin,
-            )
-        }
+        val song = player.song ?: return@LaunchedEffect
+        val settings = listOf(syncedLyrics, lyricsSources, lyricsOrder, preferWordSync)
+        val settingsChanged = lyricsSettingsSeen != null && lyricsSettingsSeen != settings
+        lyricsSettingsSeen = settings
+        // Providers match on duration, so give the player a moment to report it.
+        val durationMs = withTimeoutOrNull(1_500) {
+            snapshotFlow { currentPlayer.durationMs }.first { it > 0L }
+        } ?: song.durationMillis()
+        vm.loadLyrics(
+            song.videoId,
+            song.title,
+            song.artist,
+            durationMs,
+            song.albumName,
+            song.localUri,
+            fresh = settingsChanged,
+            isVideo = song.isVideoOrigin,
+        )
     }
     LaunchedEffect(state.toast?.id) {
         val shown = state.toast ?: return@LaunchedEffect
