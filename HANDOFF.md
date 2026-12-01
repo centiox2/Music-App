@@ -16,18 +16,20 @@ test and ship it, what the owner cares about, and what is still open.
 | | |
 |---|---|
 | Repository | `centiox2/Music-App` (GitHub) |
-| Working branch | `claude/serene-ptolemy-yoa9t4` (continues `claude/elegant-clarke-w6bo53`). No pull request has been opened |
+| Working branch | `claude/serene-ptolemy-yoa9t4` (continues `claude/elegant-clarke-w6bo53`). No pull request has been opened. `claude/metrolist-backend` is an abandoned experiment (Sonder's UI on Metrolist's whole app); don't build on it |
 | App name / icon | **Sonder** (renamed from "Cover Glow"); icon in `app/src/main/res/mipmap-*` |
 | Application id | `com.coverglow.music` (prod), `com.coverglow.music.dev` (dev flavour) |
-| Version | `1.8.1` (`build.gradle.kts`: `bitchordVersionName`, code 28); the phone shows `1.8.1-beta1` |
+| Version | `1.10.0` (`build.gradle.kts`: `bitchordVersionName`, code 56). Engine: BitChord v1.10.1 |
 | SDK levels | minSdk 26, targetSdk 36, compileSdk 37 (InnerTubeX needs 37 to compile) |
-| UI code | `app/src/main/java/com/music/bitchord/ui/glow/` (~13k lines, all written for Sonder) |
+| UI code | `app/src/main/java/com/music/bitchord/ui/glow/` (Sonder's own) and `app/src/main/java/com/metrolist/shared/` (Metrolist KMP's lyrics code, ~19k lines, see §5.6) |
+| Compose | foundation 1.11.0, material3 **1.5.0-alpha18** (the last 1.5 build that works with AGP 8.10; 1.5.0 stable and later need AGP 9.1) |
 | Entry point | `MainActivity` → `setContent { GlowApp() }` |
 | Owner's phone | OPPO CPH2727, Android 16 (API 36), ColorOS. Logs from it are full of harmless OEM noise (`UAH_JNI`, `IJankManager`, `SchedAssist`) |
-| Tests | 1,107 app unit tests + 81 shared-module tests, all passing at hand-off |
+| Tests | 1,571 app unit tests (53 skipped, opt-in) + the shared-module tests. One known failure: `TvDpadTest.remoteReachesEverything`, failing since before the 1.10.0 round (checked on `a2f12c1`) |
 
 ### Git rules the owner set
-- Commit and push only to `claude/elegant-clarke-w6bo53`: `git push -u origin claude/elegant-clarke-w6bo53`.
+- Commit and push only to the working branch: `git push -u origin claude/serene-ptolemy-yoa9t4`.
+- The owner wants builds made **on GitHub** (push → "Build APK" workflow), not sent as files.
 - **Do not open a pull request unless asked.**
 - No model names or identifiers in commits or code.
 - Commit messages end with the session's attribution trailer, as the existing commits do.
@@ -44,11 +46,18 @@ Music-App/
 │       ├── ui/
 │       │   ├── MainViewModel.kt     BitChord's view model (library, lyrics, home feeds…), extended for Sonder
 │       │   └── glow/                ← the whole Sonder UI (see §3)
-│       │       └── lyrics/          ← Metrolist lyrics engine port
+│       │       └── lyrics/          ← lyrics session, Metrolist theme bridge, translator
 │       ├── playback/               BitChord: PlaybackService (~8k lines), PlayerConnection, queue, crossfade, EQ…
 │       ├── download/               BitChord: downloads, tagging, offline manifests
 │       ├── data/                   BitChord data + Sonder additions (AppLog, LyricsCache, UserLyrics, LibrarySnapshot)
 │       └── widget/, wear/, auth/
+│   └── src/main/java/com/metrolist/shared/   ← Metrolist KMP's lyrics code, upstream package names (§5.6)
+│       ├── ui/components/lyrics/   LyricsView, Lines, words/ (animation styles), scroll, blur, offset editor
+│       ├── ui/menu/                LyricsMenu, LyricsProviderDialog, LyricsSearchDialog
+│       ├── api/lyrics/             providers, LyricsClient, LyricsUtils/MlxParser, romanizer
+│       ├── repository/             SonderLyricsRepository (fetch + saved copies), romanization
+│       ├── settings/Settings.kt    Metrolist's lyrics preferences (Compose state, prefs `metrolist_lyrics`)
+│       └── generated/resources, ui/icons, …  small adapters for strings, icons and helpers
 ├── shared/                   Kotlin Multiplatform "shared" module: YouTube Music client (Innertube),
 │                             lyrics providers, Http client, YtMusicRepository, models
 ├── sharedUi/                 Shared Compose bits (PlaybackPosition, artwork pixel helpers)
@@ -82,13 +91,16 @@ The old BitChord UI was removed in the first round. `ui/` now holds only `MainVi
 | `DetailScreen.kt` | Album/playlist pages and the redesigned artist page (Archivo font, `overlapAbove`) |
 | `EditPlaylistScreen.kt` | Reorder/remove/rename a playlist |
 | `Sheets.kt` | Song menu, save-to-playlist, new playlist, sleep timer, song details |
-| `LyricsMenu.kt` | Lyrics menu (Metrolist style): source picker, refetch, edit, offset, translation |
+| `LyricsMenu.kt` | Feeds Metrolist's lyrics menu; Sonder's lyrics editor; the offset sheet |
 | `DevicesScreen.kt` | Output devices, Listen Together, volume slider |
 | `SettingsHome.kt` | Settings home: account, area rows (Appearance, Playback & audio, Lyrics, Library & downloads, Scrobbling, Privacy & backup, Performance, Logs) and a search over every setting |
 | `SettingsScreens.kt`, `SettingsMore.kt`, `SettingsLyrics.kt` | Settings sub-pages (theme, playback, storage, lyrics, translation, privacy, backup, Last.fm/ListenBrainz…) |
 | `LogsScreen.kt` | Settings → Logs list and the log viewer |
 | `SignInScreens.kt` | Onboarding and sign-in |
-| `lyrics/GlowLyrics.kt`, `LyricsLine.kt`, `LyricsModel.kt` | Metrolist lyrics view: word/syllable sync, background vocals, scrolling, selection/share |
+| `lyrics/SonderLyricsSession.kt` | The playing song's lyrics (Metrolist model), loading, per-song offset, edits, hand-picked source |
+| `lyrics/MetrolistTheme.kt` | Material colour scheme from Sonder's palette, for the ported Metrolist UI |
+| `lyrics/LyricsModel.kt`, `MetrolistLyricsParser.kt` | Older port, now only `toMetrolistText()` (BitChord lines → rich-sync LRC, used for YouTube and embedded lyrics) |
+| `SettingsLyrics.kt` | Lyrics settings (preview, display, behaviour, accessibility), sources, romanization |
 | `lyrics/LyricsTranslator.kt` | AI translation (Google default; OpenRouter, DeepL and others) |
 
 ### Navigation
@@ -155,6 +167,11 @@ the reconstructed implementation:
   flat colour in screenshots. A Python simulation (`scratchpad/liquid-preview.png` at the time)
   was used to tune it. Check changes on a device.
 - When "colour from artwork" is off, `GlowMesh` draws a fixed colour instead.
+- **Source size (1.10.0):** the cover is fetched at 256px (`url.artworkAt(256)`, falling back to
+  the listed address). Song addresses are usually YouTube's 120px list thumbnail, and the liquid
+  built from it looked coarser than on the `claude/metrolist-backend` experiment, whose code was
+  identical but whose image loader (Metrolist's `ArtworkSizingInterceptor`) silently swaps every
+  cover for its 256px rendition. That was the whole difference the owner noticed.
 
 ### 5.3 Cover shadow and pane switching (much iteration; read before touching)
 - `coverShadow()` draws a `setShadowLayer` round rect with `clipOutPath(outline)`, so **only the
@@ -211,7 +228,11 @@ The lyrics are now Metrolist KMP's own code, under `app/src/main/java/com/metrol
 
 The notes below describe the previous (Sonder-built) lyrics engine, kept for history.
 
-### 5.6a Lyrics (previous engine)
+### 5.6a Lyrics (previous engine; removed in 1.10.0)
+`GlowLyrics.kt`, `LyricsLine.kt`, `LyricsClock`, `LiveWordSyncProbe` and BitChord's provider race
+(`fetchInOrder`) are gone. The notes are kept because the problems they describe (word ends,
+position jitter, late centring) are what to check first if the Metrolist view misbehaves.
+
 - Engine: Metrolist port (`ui/glow/lyrics`). Word and syllable sync, background vocals,
   auto-scroll, tap to seek, selection and share.
 - **Parsing is Metrolist only.** `lyrics/MetrolistLyricsParser.kt` is a verbatim port of Metrolist's
@@ -438,10 +459,34 @@ sdkmanager --sdk_root=/opt/android-sdk "platforms;android-37.0" "build-tools;37.
 echo "sdk.dir=/opt/android-sdk" > local.properties
 ```
 For the release build (native code) also install `"ndk;27.0.12077973" "cmake;3.22.1"`.
+In the 1.10.0 session dl.google.com was blocked until the owner opened the network; once open,
+the above worked as-is.
 
 Maven Central answers 429 from these machines. A Gradle init script in `~/.gradle/init.d/` that
 puts `https://maven-central.storage-download.googleapis.com/maven2/` first in the settings,
-plugin and buildscript repositories fixes it for good (not committed; container-only).
+plugin and buildscript repositories fixes it for good (not committed; container-only). The
+version that works with this build's `FAIL_ON_PROJECT_REPOS` setting (don't add project repos):
+```groovy
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def addFirst = { repos, n -> def r = repos.maven { url mirror; name n }; repos.remove(r); repos.add(0, r) }
+settingsEvaluated { s ->
+  addFirst(s.pluginManagement.repositories, 'gcsPlugins')
+  addFirst(s.dependencyResolutionManagement.repositories, 'gcsDeps')
+}
+allprojects { addFirst(buildscript.repositories, 'gcsBuildscript') }
+```
+The GitHub build can hit the same thing: the first 1.10.0 run failed at configuration with "Could
+not find org.jetbrains.kotlin:kotlin-reflect" from Maven Central. That is a download failure, not
+the code; the next push built fine.
+
+**APK sizes (1.10.0).** The `sonder-apks` artifact (~101 MB) is a zip of **four** APKs: arm64
+(phone, 35 MB), armeabi-v7a (TV, 29 MB), x86_64 (38 MB) and universal (74 MB, every ABI). What
+the owner installs is only the 35 MB one (`phone-latest` release). Biggest parts of the phone APK:
+`libonnxruntime.so` 13.5 MB (Automix), two dex files ~8.7 MB, resources ~6.8 MB, ffmpeg and
+Conscrypt ~2 MB each. The 1.9.5 bundle was 243 MB and its TV APK 49 MB: BitChord 1.10's trimmed
+ONNX Runtime, Automix models downloaded on first use instead of packaged, and the dropped
+BouncyCastle data made 1.10.0 much smaller. To shrink the artifact, drop the universal/x86_64
+splits in `app/build.gradle.kts` (`splits.abi`).
 Without it: build with `--max-workers=1`, retry, and fetch large jars
 (Robolectric's `android-all-instrumented`) from `maven-central.storage-download.googleapis.com`
 into `~/.m2/repository`, then run tests with `-Drobolectric.offline=true`.
@@ -452,7 +497,7 @@ Library, Statistics, Backup and Downloads, and checks a ViVi import adds exactly
 ## 7. Tests
 
 ```bash
-./gradlew :app:testDevDebugUnitTest          # ~1,085 tests (Robolectric), ~5–8 min
+./gradlew :app:testDevDebugUnitTest          # ~1,571 tests (Robolectric), ~3–8 min
 ./gradlew :shared:jvmTest                    # 81 tests
 ```
 
@@ -477,8 +522,10 @@ GLOW_SHOTS=/some/dir ./gradlew :app:testDevDebugUnitTest --tests '*GlowScreensho
 | Test | Guards |
 |---|---|
 | `ui/glow/PinnedPlaylistsPrefTest` | pins stored as a string set (Codebuff's build) don't crash launch |
-| `ui/glow/LyricsOrderTest` | source reordering; cache records the order |
-| `ui/glow/lyrics/LyricsClockTest`, `MetrolistLyricsTest` | lyrics clock; word ends and gap markers |
+| `com/metrolist/shared/MetrolistLyricsPortTest` | rich-sync LRC parsing, mapping to BitChord lines, Metrolist provider order defaults, settings persistence; opt-in `liveProviders` (`LYRICS_LIVE=1`, `LYRICS_LIVE_REPORT=file`) asks every source for a real song |
+| `ui/glow/LyricsOrderTest` | old lyrics cache still reads (the cache is only cleared now) |
+| `ui/glow/lyrics/MetrolistLyricsTest` | `toMetrolistText()` word ends and gap markers |
+| `GlowScreenshotTest.redesignedSettings`, `lyricsSettingsPages`, `librarySettings`, `metrolistLyricsPane` | new settings pages; the lyrics pane with real lyrics; the Metrolist menu's actions and its search dialog (checked through the UI tree: sheets are separate windows the screenshot doesn't capture) |
 | `ui/glow/CollectionHelpersTest` | latest release (album vs single by year); subtitle counts dropped |
 | `paneSwitchFrames`, `paneSwitchSettles` | side shadows during pane switches; old pane removed afterwards |
 | `queueEmptiedWithThePlayerOpen`, `miniPlayerSwipeAwayEmptiesQueue` | the NaN-corner crash; the UI surviving an emptied queue |
@@ -505,7 +552,31 @@ GLOW_SHOTS=/some/dir ./gradlew :app:testDevDebugUnitTest --tests '*GlowScreensho
 
 ## 9. Open items and known limitations
 
-**Unverified on a real device (no emulator was available):**
+**Unverified on a real device (1.10.0 round):**
+- The whole Metrolist lyrics port on the phone: animation smoothness of each style, the progressive
+  blur (AGSL, Android 13+ only; older versions draw lines sharp), "glowing words" over the liquid,
+  romanization dictionaries downloading.
+- The 256px liquid background (§5.2); Robolectric can't render it.
+- Material3 1.5 alpha across the rest of the app (sheets, sliders, dialogs looked right in tests).
+
+**Known limits from the 1.10.0 round:**
+- **Lyprio** (Metrolist's own lyrics service) needs a private address and HMAC key at build time
+  (`LYPRIO_BASE_URL`, `LYPRIO_HMAC_KEY`, gradle property or env var; never commit them). Without
+  them it's hidden from settings and skipped; the order starts at lrc.red.
+- Live check (Blinding Lights): lrc.red, Unison, LrcLib, Paxsenix word-synced; KuGou line-synced;
+  BetterLyrics timed out from the cloud machine; YouTube captions/lyrics returned nothing in the
+  JVM test (they go through Innertube, which needs the app's session; check in the app).
+- Translation is still Sonder's `LyricsTranslator` (an earlier Metrolist port), merged into
+  `LyricsEntry.translatedText` by line; Metrolist KMP's newer `LyricsTranslationClient` (1.6k lines,
+  AI model catalogue, OpenRouter OAuth) was not ported.
+- Not ported from Metrolist: the lyrics share image/video dialog, the in-app lyrics editor screen
+  (Sonder's plain editor is used), "show lyrics on player", canvas lyrics.
+- `AppSettings.syncedLyrics` / `lyricsSources` / `lyricsSourceOrder` (BitChord's) no longer affect
+  the player; PlaybackService and download tagging still use BitChord's `LyricsRepository`.
+- `AppLogTest.aSessionLogReadsInOrderAcrossItsRotatedParts` fails in the cloud only because
+  Robolectric can't download its Android runtime there.
+
+**Unverified on a real device (earlier rounds, no emulator was available):**
 - The last lyrics fix (letters measured over several frames, fade read at draw time). The owner
   still saw a stall-then-catch-up as a line starts before it. If it persists, ask whether it
   happens on every line and whether automix was mixing, and profile on the phone (Developer
@@ -664,6 +735,9 @@ either form (that mismatch crashed the app at launch until `6dc1972`).
 | `cec3d87` | download quality on the Audio quality page |
 | `3c8a475` | lyrics follow the source order; parallel lookup; order-aware cache |
 | `c57ec13` … `e1c7819` | word-by-word lyrics: word ends, live position, `LyricsClock`, scroll lead, no frame drops |
+| `48ce6fc` | engine: BitChord v1.9.1 → v1.10.1 |
+| `7275f5e` | lyrics from Metrolist KMP (view, effects, menu, fetching, settings, romanization); settings reorganised; 1.10.0 |
+| `bc16bce` | liquid background from the 256px cover |
 
 `git log` has the full detail; the commit messages explain causes as well as changes.
 
@@ -683,8 +757,15 @@ either form (that mismatch crashed the app at launch until `6dc1972`).
   non-blocking.
 - New full-screen routes go in `chromeHidden`.
 - The signing key must stay the same between builds the owner installs.
-- Lyrics must reach the renderer through `toMetrolistText()` → `MetrolistLyrics.parseLyrics`; keep
-  the gap markers, or word ends are lost again.
+- Lyrics reach the view as Metrolist text (LRC / rich-sync LRC / TTML / MLX) parsed by
+  `LyricsUtils.parseMlxDocument` or `parseLyrics`. BitChord lines become that text through
+  `toMetrolistText()`; keep its gap markers, or word ends are lost.
+- Code under `com/metrolist/shared/` keeps upstream's package and file names on purpose, so a newer
+  Metrolist file can be copied over. Put Sonder-specific glue in the adapter files (`SonderCompat.kt`,
+  `SonderSupport.kt`, `Settings.kt`, `Res.kt`, `Sonder*.kt`), not inside the copied files, and list
+  any edit you do make to a copied file in §5.17.
+- `LyricsView` animates for as long as `isPlaying` is true, so Compose never goes idle; tests that
+  show it must pass `isPlaying = false` or use reduce motion (the settings preview does this).
 - Settings stored by an older or other build can have another type under the same key. Read new
   keys defensively (`runCatching`, or `prefs.all[key]`); a `ClassCastException` in `GlowPrefs.init`
   runs on every launch.
@@ -733,3 +814,55 @@ either form (that mismatch crashed the app at launch until `6dc1972`).
   `GlowTextField`: with a remote, the box takes focus and OK opens the keyboard.
 - **Widget:** the 4×2 widget is Sonder's card (`MediaWidgetArt.sonderCard`, cover-tinted).
 - **Up next** follows the current song (shuffle used to leave it at the top).
+
+### 5.17 Round 1.10.0 (BitChord v1.10.1, Metrolist KMP lyrics, settings reorganised)
+**Engine (`48ce6fc`).** BitChord's non-UI diff v1.9.1 → v1.10.1 applied three-way (upstream added
+as a git remote, `git diff v1.9.1 v1.10.1 -- <non-UI paths>` → `git apply --3way`). New: Google Drive
+backup and Replay sync (`data/backup/`, needs `play-services-auth`), durable scrobble outbox and
+retries (`ScrobbleRetry`), Automix models downloaded on first use (`AutomixModels`; `.onnx` assets
+no longer packaged) and the trimmed ONNX Runtime AAR in `app/libs/`, download recovery after
+process death, module sandbox and cleartext policies, WebDAV credentials kept off third-party
+requests (`Http.transportClient`), Listen Together rejoin, bit-perfect/USB fixes. Musixmatch and
+PaxSenix providers removed upstream. Conflicts resolved keeping Sonder's side for: one-minute
+keepalive + pings + `onNetworkChanged()` (now on `baseClient`), notification artwork via
+`CoilBitmapLoader`, user-queued songs kept under Earlier, backups merging statistics
+(`MergeMode.MAX`), debug-level Automix timing logs, Sonder's `MainActivity`. BitChord's AutoMix
+artwork transition is UI Sonder lacks; its engine hooks are no-ops in
+`playback/AutoMixArtworkStubs.kt`. Tests for upstream UI classes were dropped.
+
+**Lyrics (`7275f5e`), see §5.6.** Copied from Metrolist's `main` branch (it is the KMP app now;
+`legacy` is the old Android app), commit `18bdcce` (1 Dec 2026). Edits made inside copied files:
+- `LyricsMenu.kt`: takes `LyricsMenuSong` and `onEdit` instead of `SongItem` and its editor screen;
+  a Material `ModalBottomSheet` in Sonder's sheet colour instead of `LocalPlayerPlatform.ModalSheet`.
+- `LyricsClient.kt`: no `YouTubeLyricsApi`; YouTube sources answered by `SonderYouTubeLyrics`;
+  Lyprio optional.
+- `LyricsOffsetEditor.kt`: value-based `Slider` (the `SliderState` overload differs in m3 alpha18).
+- `LyricsSearchDialog.kt`: `animateWidth(interactionSource)` (one argument in alpha18).
+- `AlertDialogs.kt`, `LoadingShimmer.kt`, `StaticPlayerButtonShapes.kt`, `LyricsRomanizer.kt`,
+  `MusicVideoMatcher.kt`, `LyprioLyricsProvider.kt`, `LyricsScrollAnimation.kt`: popup motion,
+  shimmer library, static shapes, storage dir, unused matching, atomicfu locks removed or replaced.
+- `settings/Settings.kt` is not Metrolist's file: it re-declares only the lyrics preferences, with
+  Metrolist's defaults (text size 36, Apple style, blur on), plus `resetLyrics()`.
+Fetching: `SonderLyricsRepository.getLyrics` ports Metrolist's repository logic (order:
+Lyprio→lrc.red→LrcLib first when Lyprio exists, then the user order, YouTube captions and YouTube
+Music last; a lower source replaces a higher one only with better timing when "prefer word-by-word"
+is on; 10 s per source; a "not found" kept a week keyed by the lookup; hand-picked results win).
+Saved per song in `filesDir/metrolist_lyrics/<id>.json` (max 3,000). Edits still in
+`lyrics_edits/*.lrc`. Downloaded files' embedded lyrics show first and are the offline answer.
+Online check: any network with INTERNET (it used VALIDATED, which some VPNs/Wi-Fi never get).
+Romanization: glyphmind 0.1.1 from JitPack, dictionaries in `noBackupFilesDir/glyphmind`.
+Settings → Performance's "Word-by-word lyrics" and "Blur other lines" now write Metrolist's
+animation style ("None") and progressive blur; a one-time migration carries a TV's off switches over.
+
+**Settings (`7275f5e`).** Home (`SettingsHome.kt`): account card, then three cards of areas with
+coloured icons and live summaries; search over `TOPICS` (every setting with its page and section).
+Areas → routes: Appearance → `SettingsTheme` (mode, pure black, colour, glow strength, liquid,
+cover shadow, open-on tab, reduce motion, Performance link); Playback & audio →
+`SettingsPlaybackOptions` (links to Audio quality and Equalizer, then queue, transitions, sound,
+player gestures); Lyrics → `SettingsLyrics` (+ `SettingsLyricsSources`, `SettingsLyricsRomanization`,
+`SettingsTranslation`); Library & downloads → `SettingsStorage` (sync, downloads, storage, clean
+up); Scrobbling → `SettingsLastFm`; Privacy & backup → `SettingsPrivacy` (+ statistics, backup);
+Performance; Logs. When adding a setting, add it to `TOPICS` so search finds it.
+
+**Liquid background (`bc16bce`).** See §5.2: the 256px source.
+
