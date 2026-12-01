@@ -1,7 +1,7 @@
 # Builds Sonder (Cover Glow on Metrolist) on GitHub, so nothing has to be built locally.
 #
-# A push to claude/metrolist-backend compiles a debug APK and attaches it to the run as
-# "sonder-debug". Nothing is published from a push.
+# A push to claude/metrolist-backend compiles an optimised test APK (R8, not debuggable,
+# installed as "Sonder Debug" beside the real app) and attaches it to the run as "sonder-debug". Nothing is published from a push.
 #
 # Run it from the Actions tab ("Build APK" → Run workflow) for a signed release build; tick
 # "publish" to also replace the phone-latest / tv-latest release downloads.
@@ -77,7 +77,7 @@ jobs:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then task=assembleRelease; else task=assembleDebug; fi
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then task=assembleRelease; else task=assembleBenchmark; fi
           ./gradlew ":androidApp:$task" --no-daemon --no-configuration-cache --stacktrace \
             "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
 

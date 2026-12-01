@@ -312,7 +312,10 @@ android {
         create("benchmark") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
-            applicationIdSuffix = ".benchmark"
+            // Sonder: the same app id and key as debug, so an optimised test build installs over
+            // the debug one (keeping its sign-in) and never over the real Sonder.
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["appLabel"] = "Sonder Debug"
             isDebuggable = false
             isProfileable = true
             matchingFallbacks += "release"
