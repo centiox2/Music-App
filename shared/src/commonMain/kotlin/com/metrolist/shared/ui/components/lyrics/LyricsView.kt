@@ -262,6 +262,10 @@ fun LyricsView(
     isBuffering: Boolean = false,
     isVisible: Boolean = true,
     isLiquidBackground: Boolean = Settings.shared.playerBackgroundStyle == PlayerBackgroundStyle.LIQUID,
+    // Hosts with their own design can draw these overlays themselves.
+    autoScrollButton: (@Composable (onResume: () -> Unit) -> Unit)? = null,
+    selectionBar: (@Composable (LyricsSelectionBarState) -> Unit)? = null,
+    loadingIndicator: (@Composable () -> Unit)? = null,
 ) {
     val textColor = resolveLyricsTextColor(textColor)
     val translationShimmer = rememberTranslationShimmer(translationProgress.isTranslating && isVisible)
@@ -1656,10 +1660,24 @@ fun LyricsView(
         }
 
         if (isLoading && lyrics.isNotEmpty()) {
-            ContainedLoadingIndicator(Modifier.align(Alignment.TopCenter).padding(16.dp).size(32.dp))
+            Box(Modifier.align(Alignment.TopCenter).padding(16.dp)) {
+                loadingIndicator?.invoke() ?: ContainedLoadingIndicator(Modifier.size(32.dp))
+            }
         }
 
-        if (isSelectionMode) {
+        if (isSelectionMode && selectionBar != null) {
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                selectionBar(
+                    LyricsSelectionBarState(
+                        selectedCount = selectedIndices.size,
+                        limit = LYRICS_SHARE_LINE_LIMIT,
+                        limitReached = selection.limitReached,
+                        onCancel = selection::clear,
+                        onShare = { onShareSelection?.invoke(selectedLyricsText(displayLyrics, selectedIndices)) },
+                    ),
+                )
+            }
+        } else if (isSelectionMode) {
             Surface(
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp),
                 shape = RoundedCornerShape(24.dp),
@@ -1711,11 +1729,16 @@ fun LyricsView(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 32.dp),
         ) {
+            val resume = {
+                pendingSeekLineIndex = null
+                isAutoScrollEnabled = true
+            }
+            if (autoScrollButton != null) {
+                autoScrollButton(resume)
+                return@AnimatedVisibility
+            }
             FilledTonalButton(
-                onClick = {
-                    pendingSeekLineIndex = null
-                    isAutoScrollEnabled = true
-                },
+                onClick = resume,
                 shapes = ButtonDefaults.shapes(shape = RoundedCornerShape(24.dp)),
             ) {
                 Icon(
@@ -1732,6 +1755,15 @@ fun LyricsView(
         }
     }
 }
+
+/** What a host's own selection bar needs while lines are picked for sharing. */
+class LyricsSelectionBarState(
+    val selectedCount: Int,
+    val limit: Int,
+    val limitReached: Boolean,
+    val onCancel: () -> Unit,
+    val onShare: () -> Unit,
+)
 
 @Composable
 private fun formatWrittenByText(

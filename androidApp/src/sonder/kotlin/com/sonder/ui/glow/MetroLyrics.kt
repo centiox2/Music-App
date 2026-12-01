@@ -7,6 +7,27 @@
  */
 package com.sonder.ui.glow
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import com.metrolist.shared.generated.resources.cancel
+import com.metrolist.shared.generated.resources.lyrics_share_limit
+import com.metrolist.shared.generated.resources.lyrics_share_selected_count
+import com.metrolist.shared.generated.resources.share
+import com.metrolist.shared.ui.components.lyrics.LyricsSelectionBarState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -163,7 +184,17 @@ fun MetroLyricsPane(modifier: Modifier = Modifier) {
     val providedBy = displayedProvider?.let { stringResource(Res.string.lyrics_provided_by, it) }
     // LyricsView takes its accents (the translation shimmer, the selection) from the Material
     // theme; give it the Glow text colour so nothing Material-blue shows through.
-    MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = c.text, onPrimary = c.base, secondary = c.textSecondary)) {
+    // LyricsView takes the sung line's colour from primaryFixed (or its pair), which is Metrolist's
+    // tonal palette, so the Glow text colour goes in those slots too.
+    val scheme = MaterialTheme.colorScheme.copy(
+        primary = c.text,
+        onPrimary = c.base,
+        secondary = c.textSecondary,
+        primaryFixed = c.text,
+        onPrimaryFixed = c.text,
+        onPrimaryFixedVariant = c.text,
+    )
+    MaterialTheme(colorScheme = scheme) {
         Box(modifier.fillMaxSize()) {
             LyricsView(
                 noLyricsText = stringResource(Res.string.lyrics_not_found),
@@ -193,8 +224,42 @@ fun MetroLyricsPane(modifier: Modifier = Modifier) {
                 // The Cover Glow is a moving, artwork-coloured background like Metrolist's liquid
                 // one, so the lighter blend works on it when it's turned on in settings.
                 isLiquidBackground = true,
+                autoScrollButton = { resume ->
+                    PillButton(stringResource(Res.string.lyrics_auto_scroll_btn), primary = false, icon = Icons.Rounded.Sync, height = 44.dp, onClick = resume)
+                },
+                selectionBar = { bar -> LyricsSelectionBar(bar) },
+                loadingIndicator = { CircularProgressIndicator(Modifier.size(24.dp), color = c.text, strokeWidth = 2.5.dp) },
                 modifier = Modifier.fillMaxSize(),
             )
+        }
+    }
+}
+
+/** The bar shown while picking lines to share, in Glow's style. */
+@Composable
+private fun LyricsSelectionBar(bar: LyricsSelectionBarState) {
+    val c = Glow.colors
+    Column(
+        Modifier
+            .padding(12.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(c.glassStrong)
+            .padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+    ) {
+        if (bar.limitReached) {
+            Text(stringResource(Res.string.lyrics_share_limit, bar.limit), style = GlowType.secondary, color = c.danger)
+            Spacer(Modifier.height(6.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(Res.string.lyrics_share_selected_count, bar.selectedCount, bar.limit),
+                style = GlowType.body,
+                color = c.text,
+                modifier = Modifier.weight(1f),
+            )
+            TextAction(stringResource(Res.string.cancel), Modifier.padding(horizontal = 10.dp), onClick = bar.onCancel)
+            PillButton(stringResource(Res.string.share), height = 40.dp, enabled = bar.selectedCount > 0, onClick = bar.onShare)
         }
     }
 }
