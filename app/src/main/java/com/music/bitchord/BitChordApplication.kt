@@ -132,6 +132,10 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // threads racing to create it. Joined before onCreate returns, so
         // nothing that runs after startup can see any of them half open.
         val backgroundInit = thread(name = "startup-init") {
+            // Two Keystore-backed stores (~500 ms on the owner's phone); nothing reads them
+            // before the first search or stream, so they open here rather than before the
+            // first frame. Its fields are volatile and every reader handles "not yet".
+            com.music.bitchord.data.sources.addon.AddonAuth.init(this)
             SourceRegistry.init(this)
             AndroidStreamHooks.initInnerTubeX(this)
             // Its own directory: canvas clips are looping video, not audio, and
@@ -189,10 +193,6 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // After AppSettings: fetches Automix's models as soon as Automix is on,
         // rather than waiting for the first song it would mix.
         com.music.bitchord.playback.smart.AutomixModels.install(this)
-        // Restores the addon token, so the first search after a process restart
-        // doesn't have to attest the device again.
-        com.music.bitchord.data.sources.addon.AddonAuth.init(this)
-        startupMark("com.music.bitchord.data.sources.addon.AddonAuth.")
         // Before anything resolves a track: an addon with `checkValidLossless`
         // is gated on this, and the gate reads "no" until it has looked.
         com.music.bitchord.playback.audio.LosslessOutput.init(this)
@@ -273,8 +273,6 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // account and the schedule this loads.
         com.music.bitchord.data.backup.DriveBackup.init(this)
         // Initialize LastFM with saved settings if available
-        initLastfm()
-        startupMark("initLastfm")
         // The public "apps open right now" count; see Presence.
         com.music.bitchord.data.presence.AndroidPresence.install(this)
         startupMark("com.music.bitchord.data.presence.AndroidPresence")
@@ -295,7 +293,12 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // Listens queued before the app was killed go out now rather than
         // waiting for the next play to trigger a flush. Off the joined thread:
         // a service that is slow to answer must not delay the first frame.
-        ScrobbleRetry.flushAsync()
+        // Last.fm builds its HTTP client when configured (~290 ms on the owner's phone), so it is
+        // set up off the main thread, and the queued listens go out once it is.
+        thread(name = "startup-scrobbling") {
+            initLastfm()
+            ScrobbleRetry.flushAsync()
+        }
     }
 
     /**

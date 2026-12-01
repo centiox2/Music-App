@@ -940,6 +940,10 @@ private fun LyricsPane(modifier: Modifier) {
         if (romanize) value = runCatching { com.metrolist.shared.repository.SonderLyricsRomanization.romanize(state.entries) }.getOrDefault(state.entries)
     }
     val entries = remember(romanized, translated) { romanized.withTranslations(translated) }
+    val positionFlow = remember { kotlinx.coroutines.flow.MutableStateFlow(player.position.positionMs) }
+    LaunchedEffect(positionFlow) {
+        androidx.compose.runtime.snapshotFlow { player.position.positionMs }.collect { positionFlow.value = it }
+    }
     Box(modifier.fillMaxWidth()) {
         com.music.bitchord.ui.glow.lyrics.MetrolistTheme {
             com.metrolist.shared.ui.components.lyrics.LyricsView(
@@ -958,7 +962,10 @@ private fun LyricsPane(modifier: Modifier) {
                     (if (com.music.bitchord.playback.cast.CastController.state.value.casting) null else com.music.bitchord.playback.LivePosition.positionMs(controller?.currentMediaItem?.mediaId))
                         ?: controller?.currentPosition ?: player.position.positionMs
                 },
-                currentPosition = player.position.positionMs,
+                // A flow the view reads while drawing, as Metrolist feeds it. Passing the position
+                // as a plain value rebuilt the whole lyrics view on every position update (twice a
+                // second), which showed as a stutter in the word animation.
+                currentPositionFlow = positionFlow,
                 // Sonder's own nudge (Settings) and this song's (the lyrics menu) add up.
                 timingOffsetMs = state.timingOffsetMs + sonderOffset,
                 isPlaying = player.isPlaying,

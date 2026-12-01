@@ -706,11 +706,16 @@ object ListenTogether {
         }
 
         val code = prefs.getString(KEY_CODE, null)
-        val saved = readStoredToken()
-        prefs.edit().remove(KEY_CODE).apply()
-        writeStoredToken(null)
-        if (!code.isNullOrBlank() && !saved.isNullOrBlank()) {
-            releaseStaleSlot(code, saved)
+        // The secure store is only opened when a party was left behind (or an old build left a
+        // plain token): opening it is a Keystore round trip, and it used to happen twice on every
+        // launch, before the first frame, to clear a token that was almost never there.
+        if (code != null || prefs.contains(KEY_TOKEN)) {
+            val saved = readStoredToken()
+            prefs.edit().remove(KEY_CODE).apply()
+            writeStoredToken(null)
+            if (!code.isNullOrBlank() && !saved.isNullOrBlank()) {
+                releaseStaleSlot(code, saved)
+            }
         }
 
         val manager = context.getSystemService(ConnectivityManager::class.java)

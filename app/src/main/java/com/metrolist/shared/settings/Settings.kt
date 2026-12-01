@@ -80,7 +80,7 @@ class Settings private constructor() {
     var lyricsAlwaysShowBackgroundLines by pref("lyrics_always_show_background_lines", false)
     var lyricsClickToSeek by pref("lyrics_click_to_seek", true)
     var lyricsActiveByRealTiming by pref("lyrics_active_by_real_timing", false)
-    var lyricsProgressiveBlur by pref("lyrics_progressive_blur", true)
+    var lyricsProgressiveBlur by pref("lyrics_progressive_blur", false)
     var lyricsTextPosition by pref("lyrics_text_position", "CENTER")
     var lyricsAutoScroll by pref("lyrics_auto_scroll", true)
     var respectAgentPositioning by pref("respect_agent_positioning", true)

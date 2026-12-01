@@ -41,8 +41,19 @@ internal object EncryptedPrefs {
      * fallback. Returns null when the Keystore/keyset cannot initialize or
      * read; callers must fail closed rather than write a plaintext copy.
      */
-    fun openSecure(context: Context, name: String): SharedPreferences? =
-        runCatching { create(context.applicationContext, name) }.getOrNull()
+    fun openSecure(context: Context, name: String): SharedPreferences? = synchronized(this) {
+        // Cached like [open]: every create is a Keystore round trip (~150 ms on the owner's phone),
+        // and Listen Together asked for the same store twice on every launch.
+        opened[name] ?: runCatching { create(context.applicationContext, name) }.getOrNull()?.also { opened[name] = it }
+    }
+
+    /** The Keystore master key, built once; every build of it is another Keystore call. */
+    @Volatile private var masterKey: MasterKey? = null
+
+    private fun masterKey(context: Context): MasterKey =
+        masterKey ?: synchronized(this) {
+            masterKey ?: MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build().also { masterKey = it }
+        }
 
     private fun resolve(context: Context, name: String, plainName: String): SharedPreferences {
         val encrypted = try {
@@ -71,7 +82,7 @@ internal object EncryptedPrefs {
         EncryptedSharedPreferences.create(
             context,
             name,
-            MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+            masterKey(context),
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
         )

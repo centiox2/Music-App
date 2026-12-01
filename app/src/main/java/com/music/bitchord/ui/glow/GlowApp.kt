@@ -538,6 +538,7 @@ private fun GlowRoot(state: GlowState) {
     if (state.sleepTimerOpen) SleepTimerSheet(onDismiss = { state.sleepTimerOpen = false })
     if (state.lyricsMenuOpen) LyricsMenuSheet(onDismiss = { state.lyricsMenuOpen = false })
     if (state.lyricsOffsetOpen) LyricsOffsetSheet(onDismiss = { state.lyricsOffsetOpen = false })
+    if (state.lyricsSearchOpen) LyricsSearch(onDismiss = { state.lyricsSearchOpen = false })
     if (state.lyricsEditorOpen) LyricsEditor(state.lyricsEditorText, onDismiss = { state.lyricsEditorOpen = false })
     state.songDetails?.let { song -> SongDetailsSheet(song, onDismiss = { state.songDetails = null }) }
     if (state.channelPickerOpen && signedIn) {

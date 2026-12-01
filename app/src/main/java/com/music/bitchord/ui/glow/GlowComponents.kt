@@ -1361,6 +1361,10 @@ fun ArtistLinks(
             withLink(
                 androidx.compose.ui.text.LinkAnnotation.Clickable(
                     tag = "artist$i",
+                    // Plain names, as single-artist rows show; Compose underlines links by default.
+                    styles = androidx.compose.ui.text.TextLinkStyles(
+                        androidx.compose.ui.text.SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.None),
+                    ),
                     linkInteractionListener = { before(); g.openArtistRef(artist) },
                 ),
             ) { append(artist.name) }

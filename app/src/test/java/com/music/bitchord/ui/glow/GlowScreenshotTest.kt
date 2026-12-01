@@ -484,13 +484,15 @@ class GlowScreenshotTest {
         shot("86-lyrics-pane")
         click("More options")
         settle(6)
-        // Metrolist's menu: its three primary actions and the timing row.
-        listOf("Edit", "Refetch", "Sources", "Lyrics offset").forEach { label ->
+        // The lyrics menu in Sonder's design: three tiles, then the rows.
+        listOf("Edit", "Refetch", "Sources", "Translate", "Romanize", "Timing for this song", "Copy lyrics").forEach { label ->
             rule.waitUntil(10_000) { rule.onAllNodes(hasText(label), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         }
         click("Sources")
         settle(4)
-        rule.waitUntil(10_000) { rule.onAllNodes(hasText("Search lyrics"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        click("Search every source")
+        // Real sources answer; at least one word-by-word result for Despacito.
+        rule.waitUntil(40_000) { rule.onAllNodes(hasText("Word by word"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test

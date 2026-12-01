@@ -200,7 +200,7 @@ fun SongMenuSheet(song: Song, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun QuickTile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+internal fun QuickTile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
     val c = Glow.colors
     Column(
         modifier

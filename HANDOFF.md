@@ -866,3 +866,26 @@ Performance; Logs. When adding a setting, add it to `TOPICS` so search finds it.
 
 **Liquid background (`bc16bce`).** See §5.2: the 256px source.
 
+**Follow-ups after the owner's first 1.10.0 log and testing:**
+- **Launch was 2.8 s to first frame** (from ~1.4 s): BitChord 1.10 opens more Keystore-backed
+  stores (`EncryptedPrefs`), each ~150–250 ms, on the main thread. Now: the master key and
+  `openSecure` stores are cached; `AddonAuth.init` runs on the `startup-init` thread; Listen
+  Together opens its secure store only when a party was left behind (it opened it twice every
+  launch to clear a token that was almost never there); Last.fm setup (builds a Ktor client) and
+  the scrobble flush run on a `startup-scrobbling` thread. Check `startup:` lines in the next log.
+- **Lyrics stutter:** the pane passed `player.position.positionMs` into `LyricsView` as a value,
+  so the whole view recomposed on every position poll (2×/s). It now gets a `StateFlow`
+  (`currentPositionFlow`) fed by `snapshotFlow`, as Metrolist does. "Blur other lines" defaults
+  off again (Metrolist's default; the AGSL blur on top of the liquid background is expensive).
+- **Underlined artist names** on songs with several artists: Compose 1.11 underlines
+  `LinkAnnotation`s by default; `ArtistLinks` in `GlowComponents.kt` sets `TextDecoration.None`.
+- **Lyrics menu in Sonder's design:** the owner didn't want Metrolist's Material 3 look. The menu
+  (`LyricsMenuSheet`), "Choose lyrics" (`LyricsSearch`, one page: title/artist, then every source's
+  answers grouped by source, through Metrolist's `LyricsProviderSearch`) and the timing sheet
+  (`LyricsOffsetSheet`, 50 ms steps, ±5 s) are Sonder components now. Metrolist's `ui/menu/` and
+  the menu-only components were deleted. The lyrics view and settings preview still use
+  `MetrolistTheme` (only for colours the view reads from `MaterialTheme`).
+- **Liquid background popped in** on a fresh song: with no previous cover it snapped to full
+  strength. It now fades in over 0.9 s (1.4 s cross-fade between covers as before), and the plain
+  base colour under it eases when the cover's colours arrive.
+

@@ -116,8 +116,10 @@ fun LiquidArtwork(
         previous = current
         current = image
         try {
-            fade.snapTo(if (previous == null) 1f else 0f)
-            fade.animateTo(1f, tween(1400))
+            // From nothing too: with no cover before it (a fresh song, or the player just opened
+            // before the cover had loaded), it used to snap in at full strength over the plain base.
+            fade.snapTo(0f)
+            fade.animateTo(1f, tween(if (previous == null) 900 else 1400))
         } finally {
             previous = null
         }
@@ -142,7 +144,13 @@ fun LiquidArtwork(
         }
     }
 
-    val base = remember(fallback, dark) { liquidBase(fallback.dominant, dark) }
+    // Eased too: the base is what shows before the cover has loaded, and it used to jump when the
+    // cover's colours arrived.
+    val base by androidx.compose.animation.animateColorAsState(
+        remember(fallback, dark) { liquidBase(fallback.dominant, dark) },
+        tween(700),
+        label = "liquidBase",
+    )
     BoxWithConstraints(modifier.fillMaxSize().clipToBounds()) {
         val density = LocalDensity.current
         val fullW = constraints.maxWidth.coerceAtLeast(1)
