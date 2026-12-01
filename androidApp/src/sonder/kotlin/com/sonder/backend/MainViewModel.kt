@@ -46,6 +46,8 @@ import com.sonder.backend.model.Song
 import com.sonder.backend.model.SubscriptionState
 import com.sonder.backend.model.UiState
 import com.sonder.backend.model.UserPlaylist
+import com.metrolist.shared.api.PlaylistPage
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -648,8 +650,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val type = browseTypeOf(browseId)
             runCatching { onIo { loadPage(browseId, type) } }
-                .onSuccess { loaded -> updateDetail(browseId) { loaded(it) } }
+                .onSuccess { loaded ->
+                    updateDetail(browseId) { loaded(it) }
+                    continuePlaylist(browseId)
+                }
                 .onFailure { e -> if (e is CancellationException) return@onFailure; updateDetail(browseId) { it.copy(songs = UiState.Error(e.message ?: "Couldn't load this page")) } }
+        }
+    }
+
+    private val pendingPlaylists = ConcurrentHashMap<String, PlaylistPage>()
+
+    /** Loads a playlist's later pages and its suggestions after its first page is on screen. */
+    private fun continuePlaylist(browseId: String) {
+        val first = pendingPlaylists.remove(browseId) ?: return
+        val id = browseId.removePrefix("VL")
+        viewModelScope.launch {
+            launch {
+                val suggestions = try {
+                    onIo { yt.getPlaylistSuggestions(id) }?.songs.orEmpty()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                if (suggestions.isNotEmpty()) updateDetail(browseId) { it.copy(suggestedSongs = suggestions.toSongs()) }
+            }
+            var page = first
+            while (page.hasMore && page.songs.size < MAX_PLAYLIST_SONGS && _detailStack.value.any { it.browseId == browseId }) {
+                page = try {
+                    val current = page
+                    onIo { yt.continuePlaylistPage(current) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    break
+                }
+                val songs = page.songs.toSongs()
+                updateDetail(browseId) { it.copy(songs = UiState.Success(songs)) }
+            }
         }
     }
 
@@ -692,14 +730,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             })
         }
         else -> {
-            var playlist = yt.getPlaylistPageData(browseId.removePrefix("VL"))
-            while (playlist.hasMore && playlist.songs.size < 1000) playlist = yt.continuePlaylistPage(playlist)
-            val suggestions = runCatching { yt.getPlaylistSuggestions(browseId.removePrefix("VL")) }.getOrNull()?.songs.orEmpty()
+            // Only the first page here, so the playlist shows at once; the rest and the
+            // suggestions follow in [continuePlaylist].
             val id = browseId.removePrefix("VL")
+            val playlist = yt.getPlaylistPageData(id)
+            pendingPlaylists[browseId] = playlist
             ({ page ->
                 page.copy(
                     songs = UiState.Success(playlist.songs.toSongs()),
-                    suggestedSongs = suggestions.toSongs(),
                     library = if (auth.isLoggedIn && editablePlaylist(browseId) == null && !id.startsWith("RD")) {
                         LibraryState(id, _libraryIds().contains(id))
                     } else {
@@ -928,6 +966,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
         private const val SESSION_RETRIES = 2
+        private const val MAX_PLAYLIST_SONGS = 1000
         fun browseTypeOf(browseId: String, fallback: BrowseType = BrowseType.OTHER): BrowseType = when {
             browseId.startsWith("MPRE") -> BrowseType.ALBUM
             browseId.startsWith("UC") || browseId.startsWith("FEmusic_library_corpus_artist") -> BrowseType.ARTIST
