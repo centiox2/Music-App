@@ -1,6 +1,6 @@
 package com.metrolist.shared.settings
 
-internal val LyricsTextSizeRange = 10f..40f
+val LyricsTextSizeRange = 12f..56f
 
 internal fun zoomedLyricsTextSize(
     size: Float,

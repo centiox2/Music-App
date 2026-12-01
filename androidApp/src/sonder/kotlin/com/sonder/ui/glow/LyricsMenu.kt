@@ -5,6 +5,8 @@
  */
 package com.sonder.ui.glow
 
+import kotlin.math.roundToInt
+import com.metrolist.shared.settings.LyricsTextSizeRange
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -182,6 +184,32 @@ fun LyricsMenuSheet(onDismiss: () -> Unit) {
                 IconTap(Icons.Rounded.Add, "Show lyrics earlier", size = 40.dp) {
                     pvm.setLyricsOffset(song.id, (offset + OFFSET_STEP_MS).coerceAtMost(MAX_OFFSET_MS))
                 }
+            }
+        }
+
+        // Text size and line spacing, the same values pinching the lyrics changes.
+        if (hasLyrics) {
+            Spacer(Modifier.height(10.dp))
+            val size = Settings.shared.lyricsTextSize
+            val spacing = Settings.shared.lyricsLineSpacing
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.glass)) {
+                StepRow(
+                    "Text size",
+                    "${size.roundToInt()}",
+                    changed = size != DEFAULT_TEXT_SIZE,
+                    onReset = { Settings.shared.lyricsTextSize = DEFAULT_TEXT_SIZE },
+                    onMinus = { Settings.shared.lyricsTextSize = (size - TEXT_SIZE_STEP).coerceIn(LyricsTextSizeRange) },
+                    onPlus = { Settings.shared.lyricsTextSize = (size + TEXT_SIZE_STEP).coerceIn(LyricsTextSizeRange) },
+                )
+                Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(c.divider))
+                StepRow(
+                    "Line spacing",
+                    "%.1f×".format(spacing),
+                    changed = spacing != DEFAULT_LINE_SPACING,
+                    onReset = { Settings.shared.lyricsLineSpacing = DEFAULT_LINE_SPACING },
+                    onMinus = { Settings.shared.lyricsLineSpacing = stepSpacing(spacing, -1) },
+                    onPlus = { Settings.shared.lyricsLineSpacing = stepSpacing(spacing, +1) },
+                )
             }
         }
 
@@ -451,3 +479,29 @@ fun LyricsEditor(onDismiss: () -> Unit) {
 }
 
 private val LRC_STAMP = Regex("""[\[<]\d+:\d+(?:[.:]\d+)?[\]>]""")
+
+private const val DEFAULT_TEXT_SIZE = 36f
+private const val TEXT_SIZE_STEP = 2f
+private const val DEFAULT_LINE_SPACING = 1.3f
+
+/** Line spacing a tenth up or down, kept between 1.0× and 2.0×. */
+private fun stepSpacing(spacing: Float, direction: Int): Float =
+    ((spacing * 10).roundToInt() + direction).coerceIn(10, 20) / 10f
+
+/** A setting with a value and − / + buttons, plus Reset once it has moved off its default. */
+@Composable
+private fun StepRow(label: String, value: String, changed: Boolean, onReset: () -> Unit, onMinus: () -> Unit, onPlus: () -> Unit) {
+    val c = Glow.colors
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = GlowType.body, color = c.text)
+            Text(value, style = GlowType.secondary, color = c.textSecondary)
+        }
+        if (changed) TextAction("Reset", onClick = onReset)
+        IconTap(Icons.Rounded.Remove, "Less", size = 40.dp, onClick = onMinus)
+        IconTap(Icons.Rounded.Add, "More", size = 40.dp, onClick = onPlus)
+    }
+}
