@@ -1,5 +1,7 @@
 package com.sonder.ui.glow
 
+import com.metrolist.shared.storage.imageCacheLimitOptions
+import com.metrolist.shared.storage.ResizableImageDiskCache
 import android.content.Context
 import kotlinx.coroutines.delay
 import com.sonder.backend.data.SonderBackupImport
@@ -114,6 +116,8 @@ fun GlowStoragePage() {
     var cacheLimit by remember { mutableIntStateOf(Settings.shared.maxSongCacheSize) }
     var confirm by remember { mutableStateOf<String?>(null) }
     var pickLimit by remember { mutableStateOf(false) }
+    var imageLimit by remember { mutableIntStateOf(Settings.shared.maxImageCacheSize) }
+    var pickImageLimit by remember { mutableStateOf(false) }
     LaunchedEffect(revision, saved.size) {
         downloadBytes = audioCache.getDownloadSizeBytes()
         cacheBytes = audioCache.getCacheSizeBytes()
@@ -147,6 +151,8 @@ fun GlowStoragePage() {
         }
         GroupLabel("Pictures")
         GlassCard(Modifier.padding(horizontal = 20.dp)) {
+            SettingRow("Cache size", subtitle = "Covers and photos kept so they load without data", value = limitLabel(imageLimit), chevron = true) { pickImageLimit = true }
+            CardDivider()
             SettingRow("Clear picture cache", subtitle = bytes(context, imageBytes) + " used", onClick = { confirm = "images" })
         }
     }
@@ -164,6 +170,24 @@ fun GlowStoragePage() {
                         revision++
                     }
                 }, trailing = { GlowRadio(cacheLimit == mb) })
+            }
+        }
+    }
+    if (pickImageLimit) {
+        GlowSheet({ pickImageLimit = false }) {
+            Text("Picture cache size", style = GlowType.title, color = c.text, modifier = Modifier.padding(bottom = 8.dp))
+            imageCacheLimitOptions(imageLimit).forEach { mb ->
+                SettingRow(limitLabel(mb), onClick = {
+                    pickImageLimit = false
+                    imageLimit = mb
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            (context.imageLoader.diskCache as? ResizableImageDiskCache)?.resize(mb.coerceAtLeast(0) * 1024L * 1024L)
+                            Settings.shared.maxImageCacheSize = mb
+                        }
+                        revision++
+                    }
+                }, trailing = { GlowRadio(imageLimit == mb) })
             }
         }
     }
