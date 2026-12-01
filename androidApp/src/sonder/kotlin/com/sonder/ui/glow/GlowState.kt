@@ -35,6 +35,8 @@ sealed interface Route {
     data object Liked : Route
     data object Downloads : Route
     data object History : Route
+    data object Statistics : Route
+    data class StatsList(val kind: StatsListKind, val period: Int) : Route
     data class MetroSettings(val page: SettingsPageId) : Route
     data object ListenTogetherSettings : Route
     data object Settings : Route

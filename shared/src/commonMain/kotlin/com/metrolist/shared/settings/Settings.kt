@@ -522,7 +522,7 @@ class Settings(
     var showLyricsOnPlayer by preference(ShowLyricsOnPlayerKey, false)
     var activeLyricsAboveArtwork by preference(ActiveLyricsAboveArtworkKey, false)
     var lyricsActiveByRealTiming by preference(LyricsActiveByRealTimingKey, false)
-    var lyricsProgressiveBlur by preference(LyricsProgressiveBlurKey, false)
+    var lyricsProgressiveBlur by preference(LyricsProgressiveBlurKey, true)
 
     var lyricsTextPosition by preference("CENTER")
     var activeLyricsTextPosition by preference(ActiveLyricsTextPositionKey, "CENTER")

@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Abc
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -143,6 +144,9 @@ fun LyricsMenuSheet(onDismiss: () -> Unit) {
                     } else {
                         Settings.shared.lyricsRomanizationEnabled = !romanizeOn
                     }
+                }
+                ToggleTile(Icons.Rounded.BlurOn, "Blur", Settings.shared.lyricsProgressiveBlur, Modifier.weight(1f)) {
+                    Settings.shared.lyricsProgressiveBlur = !Settings.shared.lyricsProgressiveBlur
                 }
             }
         }

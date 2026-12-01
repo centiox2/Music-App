@@ -348,6 +348,8 @@ private fun GlowRoot(state: GlowState) {
                     Route.Liked -> LikedSongsScreen()
                     Route.Downloads -> DownloadsScreen()
                     Route.History -> HistoryScreen()
+                    Route.Statistics -> StatisticsScreen()
+                    is Route.StatsList -> StatsListScreen(route)
                     is Route.MetroSettings -> MetroSettingsScreen(route.page)
                     Route.ListenTogetherSettings -> ListenTogetherSettingsPage()
                     Route.Settings -> SettingsScreen()

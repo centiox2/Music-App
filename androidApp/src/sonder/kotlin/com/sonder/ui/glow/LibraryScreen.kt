@@ -148,6 +148,9 @@ fun LibraryScreen() {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = pageContentPadding()) {
             item {
                 PageHeader("Library") {
+                    GlassCircle(onClick = { g.push(Route.Statistics) }) {
+                        Icon(Icons.Rounded.BarChart, "Statistics", tint = c.text, modifier = Modifier.size(21.dp))
+                    }
                     GlassCircle(onClick = { g.push(Route.History) }) {
                         Icon(Icons.Rounded.History, "History", tint = c.text, modifier = Modifier.size(21.dp))
                     }
