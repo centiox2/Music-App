@@ -1,5 +1,7 @@
 package com.sonder.backend
 
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.flow.distinctUntilChanged
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
@@ -152,6 +154,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 homeContinuation = page.continuation
                 _home.value = UiState.Success(page.sections.mapNotNull { it.toShelf() })
             }.onFailure {
+                // Cancelled because the session changed: the session watcher loads Home again.
+                if (it is CancellationException) return@launch
                 if (_home.value !is UiState.Success) _home.value = UiState.Error(it.message ?: "Couldn't load Home")
             }
         }
@@ -850,12 +854,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val entries = LyricsUtils.parseLyrics(text)
         val lines = mutableListOf<LyricLine>()
         for (e in entries) {
-            val words = e.words.orEmpty().map { w ->
-                LyricWord((w.startTime * 1000).toLong(), (w.endTime * 1000).toLong(), w.text + if (w.hasTrailingSpace) " " else "")
+            // The Glow lyrics find each word in the line's text and take the spaces from there,
+            // so words carry no spacing and the text is rebuilt with the provider's spacing.
+            val timed = e.words.orEmpty().filter { it.text.isNotBlank() }
+            val words = timed.map { w -> LyricWord((w.startTime * 1000).toLong(), (w.endTime * 1000).toLong(), w.text.trim()) }
+            val text = if (timed.isEmpty()) {
+                e.text
+            } else {
+                buildString {
+                    timed.forEachIndexed { i, w ->
+                        append(w.text.trim())
+                        if (w.hasTrailingSpace && i < timed.lastIndex) append(' ')
+                    }
+                }
             }
             val line = LyricLine(
                 timeMs = e.time,
-                text = e.text,
+                text = text,
                 words = words,
                 sungUntilMs = e.endTime,
                 alignment = if (e.agent == "v2") LyricAlignment.End else LyricAlignment.Start,
@@ -872,8 +887,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // ---- Misc ----------------------------------------------------------------------------
 
     init {
-        loadHome()
-        loadPlaylists()
+        // Home and the library follow the YouTube session: the first request at launch often
+        // races the session being restored or the content region being applied, and Metrolist
+        // cancels a request whose session changed under it. Load again whenever it settles.
+        viewModelScope.launch {
+            GlobalYouTube.innerTube.sessionFlow
+                .map { listOf(it.cookie, it.visitorData.takeUnless { _ -> it.regionOverrideActive }, it.dataSyncId, it.authUser, it.useLoginForBrowse, it.regionOverrideActive) }
+                .distinctUntilChanged()
+                .collect {
+                    loadHome()
+                    loadPlaylists()
+                }
+        }
         if (auth.isLoggedIn) SongLikeState.refreshLikesFromRemoteAsync()
     }
 

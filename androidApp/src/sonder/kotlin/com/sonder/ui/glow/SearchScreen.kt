@@ -224,7 +224,8 @@ private fun SearchIdle(onStartTyping: () -> Unit) {
                     }
                 }
             }
-            itemsIndexed(moods, key = { _, m -> m.browseId + (m.params ?: "") }) { i, mood ->
+            // The same mood can appear twice (once per section it was listed in), so the index keeps keys unique.
+            itemsIndexed(moods, key = { i, m -> "mood$i-" + m.browseId + (m.params ?: "") }) { i, mood ->
                 MoodTile(mood, i, Modifier.staggeredEntrance(i, mood.browseId + mood.title)) { g.openMood(mood) }
             }
         }
