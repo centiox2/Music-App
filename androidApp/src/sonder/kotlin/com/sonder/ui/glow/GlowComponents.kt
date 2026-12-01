@@ -70,6 +70,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -1361,6 +1364,8 @@ fun ArtistLinks(
             withLink(
                 androidx.compose.ui.text.LinkAnnotation.Clickable(
                     tag = "artist$i",
+                    // Plain names, as single-artist rows show; Compose underlines links by default.
+                    styles = TextLinkStyles(SpanStyle(textDecoration = TextDecoration.None)),
                     linkInteractionListener = { before(); g.openArtistRef(artist) },
                 ),
             ) { append(artist.name) }
