@@ -1,5 +1,6 @@
 package com.sonder.ui.glow
 
+import com.metrolist.shared.ui.settings.SettingsPageId
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -191,34 +192,15 @@ fun TranslationSettingsScreen() {
 
 @Composable
 fun LyricsDisplaySection() {
-    val c = Glow.colors
     val g = LocalGlow.current
-    val size by GlowPrefs.lyricsTextSize.collectAsStateWithLifecycle()
     val keepOn by GlowPrefs.lyricsKeepScreenOn.collectAsStateWithLifecycle()
-    val show by TranslationPrefs.showTranslation.collectAsStateWithLifecycle()
-    val provider by TranslationPrefs.provider.collectAsStateWithLifecycle()
     GroupLabel("Display")
     GlassCard(Modifier.padding(horizontal = 20.dp)) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Text size", style = GlowType.bodyRegular.copy(fontSize = 16.sp), color = c.text, modifier = Modifier.weight(1f))
-                Text("${size.roundToInt()}", style = GlowType.body, color = c.textSecondary)
-            }
-            GlowSlider(
-                value = size,
-                onValueChange = { GlowPrefs.setLyricsTextSize(it.roundToInt().toFloat()) },
-                valueRange = 20f..40f,
-            )
-            Text(
-                "Lyrics",
-                style = GlowType.lyric.copy(fontSize = size.sp, lineHeight = (size * 1.25f).sp),
-                color = c.text,
-            )
+        SettingRow("Lyrics style", subtitle = "Animation, size, position and timing", chevron = true) {
+            g.push(Route.MetroSettings(SettingsPageId.LYRICS))
         }
         CardDivider()
         SwitchRow("Keep screen on", keepOn, GlowPrefs::setLyricsKeepScreenOn, subtitle = "While lyrics are open")
-        CardDivider()
-        SettingRow("Translation", value = if (show) provider.label else "Off", chevron = true) { g.push(Route.SettingsTranslation) }
     }
 }
 

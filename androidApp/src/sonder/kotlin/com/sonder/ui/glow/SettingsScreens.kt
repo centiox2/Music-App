@@ -90,8 +90,8 @@ import com.sonder.backend.lyrics.LyricsSource
 import com.sonder.backend.settings.AppSettings
 import com.sonder.backend.settings.ThemeMode
 import com.sonder.backend.download.Downloads
+import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.settings.SettingsPageId
-import com.sonder.ui.glow.lyrics.TranslationPrefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -138,9 +138,6 @@ fun SettingsScreen() {
     val reduceMotion by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val lowMemory by AppSettings.lowMemoryMode.collectAsStateWithLifecycle()
     val startTab by GlowPrefs.startTab.collectAsStateWithLifecycle()
-    val synced by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
-    val translate by TranslationPrefs.showTranslation.collectAsStateWithLifecycle()
-    val translateProvider by TranslationPrefs.provider.collectAsStateWithLifecycle()
     val registry = rememberMetroSettingsRegistry()
     var query by remember { mutableStateOf("") }
     var accountMenu by remember { mutableStateOf(false) }
@@ -194,18 +191,29 @@ fun SettingsScreen() {
             },
         )
         add(
+            SettingEntry("Lyrics style animation size position blur timing", "Lyrics") {
+                SettingRow("Lyrics", icon = Icons.Rounded.Lyrics, subtitle = "Animation, size, position and timing", chevron = true) {
+                    g.push(Route.MetroSettings(SettingsPageId.LYRICS))
+                }
+            },
+        )
+        add(
             SettingEntry("Lyrics sources", "Lyrics") {
-                SettingRow("Lyrics sources", icon = Icons.Rounded.Lyrics, subtitle = "Order, timing and text size", chevron = true) { g.push(Route.SettingsLyrics) }
+                SettingRow("Lyrics sources", icon = Icons.Rounded.Lyrics, subtitle = "Which sources to ask, and in what order", chevron = true) { g.push(Route.SettingsLyrics) }
             },
         )
         add(
-            SettingEntry("Synced lyrics", "Lyrics") {
-                SwitchRow("Synced lyrics", synced, AppSettings::setSyncedLyrics, icon = Icons.Rounded.Lyrics, subtitle = "Follow along line by line")
+            SettingEntry("Lyrics translation AI", "Lyrics") {
+                SettingRow("Translation", icon = Icons.Rounded.Translate, value = if (Settings.shared.lyricsAiTranslationEnabled) "On" else "Off", chevron = true) {
+                    g.push(Route.MetroSettings(SettingsPageId.LYRICS_AI_TRANSLATION))
+                }
             },
         )
         add(
-            SettingEntry("Lyrics translation", "Lyrics") {
-                SettingRow("Translation", icon = Icons.Rounded.Translate, value = if (translate) translateProvider.label else "Off", chevron = true) { g.push(Route.SettingsTranslation) }
+            SettingEntry("Lyrics romanization romanize", "Lyrics") {
+                SettingRow("Romanization", icon = Icons.Rounded.Translate, value = if (Settings.shared.lyricsRomanizationEnabled) "On" else "Off", chevron = true) {
+                    g.push(Route.MetroSettings(SettingsPageId.LYRICS_ROMANIZATION))
+                }
             },
         )
         registry.rootGroups.forEach { group ->
@@ -430,8 +438,6 @@ fun LyricsSourcesScreen() {
     val order by AppSettings.lyricsSourceOrder.collectAsStateWithLifecycle()
     val enabled by AppSettings.lyricsSources.collectAsStateWithLifecycle()
     val syllable by AppSettings.prioritizeSyllableSync.collectAsStateWithLifecycle()
-    val synced by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
-    val offset by AppSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
     val sources = order.filter { it in LyricsSource.offered }
     SettingsPage("Lyrics sources") {
         Text(
@@ -465,21 +471,7 @@ fun LyricsSourcesScreen() {
         }
         Spacer(Modifier.height(8.dp))
         Box(Modifier.padding(horizontal = 6.dp)) {
-            Column {
-                SwitchRow("Synced lyrics", synced, AppSettings::setSyncedLyrics, subtitle = "Follow along line by line")
-                SwitchRow("Prefer word-by-word", syllable, AppSettings::setPrioritizeSyllableSync, subtitle = "Use karaoke timing when a source has it")
-            }
-        }
-        GroupLabel("Timing offset")
-        Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            GlowSlider(
-                value = offset.toFloat(),
-                onValueChange = { AppSettings.setLyricsOffsetMs((it / 100).roundToInt() * 100) },
-                valueRange = AppSettings.MIN_LYRICS_OFFSET_MS.toFloat()..AppSettings.MAX_LYRICS_OFFSET_MS.toFloat(),
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(12.dp))
-            Text("%+.1f s".format(offset / 1000f), style = GlowType.body, color = c.text, modifier = Modifier.width(60.dp))
+            SwitchRow("Prefer word-by-word", syllable, AppSettings::setPrioritizeSyllableSync, subtitle = "Use karaoke timing when a source has it")
         }
         LyricsDisplaySection()
     }
