@@ -1,5 +1,6 @@
 package com.sonder.ui.glow
 
+import kotlinx.coroutines.delay
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -43,12 +44,19 @@ fun SonderRoot(incomingIntent: Intent?, onIncomingIntentConsumed: (Intent) -> Un
     }
     LaunchedEffect(connection) { connection.ensureConnected() }
 
-    Settings.shared.systemInDarkTheme = isSystemInDarkTheme()
-    GlobalYouTube.applyContentRegion(
-        contentCountry = Settings.shared.contentCountry,
-        contentLanguage = Settings.shared.contentLanguage,
-        systemLocale = AppLocale.systemLocale(context),
-    )
+    // Applied when they change rather than on every recomposition of the app root.
+    val darkTheme = isSystemInDarkTheme()
+    LaunchedEffect(darkTheme) { Settings.shared.systemInDarkTheme = darkTheme }
+    val contentCountry = Settings.shared.contentCountry
+    val contentLanguage = Settings.shared.contentLanguage
+    val systemLocale = AppLocale.systemLocale(context)
+    LaunchedEffect(contentCountry, contentLanguage, systemLocale) {
+        GlobalYouTube.applyContentRegion(
+            contentCountry = contentCountry,
+            contentLanguage = contentLanguage,
+            systemLocale = systemLocale,
+        )
+    }
 
     var listenTogether by remember(connection) { mutableStateOf(AndroidListenTogetherManager.currentManager) }
     LaunchedEffect(connection) {
@@ -59,7 +67,7 @@ fun SonderRoot(incomingIntent: Intent?, onIncomingIntentConsumed: (Intent) -> Un
     LaunchedEffect(Unit) {
         // Screens start the manager on demand; pick it up once one has.
         while (listenTogether == null) {
-            kotlinx.coroutines.delay(1_000)
+            delay(1_000)
             listenTogether = AndroidListenTogetherManager.currentManager
         }
     }

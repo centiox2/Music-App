@@ -2,7 +2,6 @@
 # Drives Sonder on the CI emulator and saves what it saw: screenshots, UI dumps,
 # frame timings (gfxinfo) and the app's logcat, all under $OUT.
 set -u
-PKG=com.coverglow.music
 OUT=${OUT:-ui-test-out}
 APK=${1:?apk path}
 mkdir -p "$OUT"
@@ -39,6 +38,9 @@ tap() {
 frames() { adb shell dumpsys gfxinfo $PKG > "$OUT/gfx-$1.txt"; grep -E "Total frames|Janky|percentile" "$OUT/gfx-$1.txt" | sed "s/^/[$1] /"; adb shell dumpsys gfxinfo $PKG reset > /dev/null; }
 
 adb install -r "$APK"
+# Debug builds carry a .debug suffix.
+PKG=$(adb shell pm list packages | grep -o "com.coverglow.music[.a-z]*" | head -1)
+echo "package $PKG"
 adb logcat -c
 adb shell settings put global window_animation_scale 1
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null
@@ -61,7 +63,7 @@ shot search
 frames search
 
 # Start a known song through a shared link, the same way a user would.
-adb shell am start -a android.intent.action.VIEW -d "https://music.youtube.com/watch?v=4NRXx6U8ABQ" $PKG > /dev/null
+adb shell am start -a android.intent.action.VIEW -d "https://music.youtube.com/watch?v=4NRXx6U8ABQ" -p $PKG > /dev/null
 sleep 20
 shot after-link
 dump > "$OUT/after-link.xml"
