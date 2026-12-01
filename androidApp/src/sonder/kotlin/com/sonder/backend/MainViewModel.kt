@@ -1,5 +1,7 @@
 package com.sonder.backend
 
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
 import android.app.Application
@@ -149,7 +151,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         homeJob?.cancel()
         homeJob = viewModelScope.launch {
             if (_home.value !is UiState.Success) _home.value = UiState.Loading
-            val result = runCatching { withContext(Dispatchers.IO) { yt.getHomePageData() } }
+            val result = runCatching { onIo { yt.getHomePageData() } }
             result.onSuccess { page ->
                 homeContinuation = page.continuation
                 _home.value = UiState.Success(page.sections.mapNotNull { it.toShelf() })
@@ -201,7 +203,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun loadExplore() {
         viewModelScope.launch {
             if (_explore.value !is UiState.Success) _explore.value = UiState.Loading
-            runCatching { withContext(Dispatchers.IO) { yt.getBrowsePageData("FEmusic_moods_and_genres") } }
+            runCatching { onIo { yt.getBrowsePageData("FEmusic_moods_and_genres") } }
                 .onSuccess { page ->
                     _explore.value = UiState.Success(
                         page.sections.mapNotNull { section ->
@@ -214,7 +216,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         },
                     )
                 }
-                .onFailure { _explore.value = UiState.Error(it.message ?: "Couldn't load Explore") }
+                .onFailure { if (it is CancellationException) return@onFailure; _explore.value = UiState.Error(it.message ?: "Couldn't load Explore") }
         }
     }
 
@@ -222,9 +224,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _selectedMoodGenre.value = item
         _moodGenreShelves.value = UiState.Loading
         viewModelScope.launch {
-            runCatching { withContext(Dispatchers.IO) { yt.getBrowsePageData(item.browseId, item.params, item.title) } }
+            runCatching { onIo { yt.getBrowsePageData(item.browseId, item.params, item.title) } }
                 .onSuccess { page -> _moodGenreShelves.value = UiState.Success(page.sections.mapNotNull { it.toShelf() }) }
-                .onFailure { _moodGenreShelves.value = UiState.Error(it.message ?: "Couldn't load ${item.title}") }
+                .onFailure { if (it is CancellationException) return@onFailure; _moodGenreShelves.value = UiState.Error(it.message ?: "Couldn't load ${item.title}") }
         }
     }
 
@@ -272,7 +274,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         suggestJob = viewModelScope.launch {
             kotlinx.coroutines.delay(150)
-            val s = runCatching { withContext(Dispatchers.IO) { yt.getSearchSuggestions(newValue) } }.getOrNull()
+            val s = runCatching { onIo { yt.getSearchSuggestions(newValue) } }.getOrNull()
             _suggestions.value = s?.queries.orEmpty()
             _typeahead.value = s?.recommendedItems.orEmpty().mapNotNull { it.toSearchResult() }
         }
@@ -310,7 +312,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             }.onSuccess { _results.value = UiState.Success(it) }
-                .onFailure { _results.value = UiState.Error(it.message ?: "Search failed") }
+                .onFailure { if (it is CancellationException) return@onFailure; _results.value = UiState.Error(it.message ?: "Search failed") }
         }
     }
 
@@ -321,7 +323,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         searchContinuation = null
         _searchLoadingMore.value = true
         viewModelScope.launch {
-            runCatching { withContext(Dispatchers.IO) { yt.searchFiltered(_query.value, metro, token) } }
+            runCatching { onIo { yt.searchFiltered(_query.value, metro, token) } }
                 .onSuccess { page ->
                     searchContinuation = page.continuation
                     _results.value = UiState.Success(current + page.items.mapNotNull { it.toSearchResult() })
@@ -378,7 +380,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onLibraryShown() = ensureLibrary()
 
+    private var libraryRequested = false
+
     fun loadLibrary() {
+        libraryRequested = true
         if (!auth.isLoggedIn) {
             _library.value = UiState.Success(LibraryPage(likedSongs(), emptyList(), emptyList()))
             return
@@ -386,7 +391,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         libraryJob?.cancel()
         libraryJob = viewModelScope.launch {
             if (_library.value !is UiState.Success) _library.value = UiState.Loading
-            runCatching { withContext(Dispatchers.IO) { yt.getCompleteLibraryItemsResult(force = false) } }
+            runCatching { onIo { yt.getCompleteLibraryItemsResult(force = false) } }
                 .onSuccess { result ->
                     val items = result.items
                     val shelves = listOfNotNull(
@@ -402,7 +407,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         ),
                     )
                 }
-                .onFailure { if (_library.value !is UiState.Success) _library.value = UiState.Error(it.message ?: "Couldn't load your library") }
+                .onFailure { if (it is CancellationException) return@onFailure; if (_library.value !is UiState.Success) _library.value = UiState.Error(it.message ?: "Couldn't load your library") }
         }
     }
 
@@ -417,9 +422,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _history.value = UiState.Success(emptyList())
                 return@launch
             }
-            runCatching { withContext(Dispatchers.IO) { yt.getHistoryResult() } }
+            runCatching { onIo { yt.getHistoryResult() } }
                 .onSuccess { r -> _history.value = UiState.Success(r.entries.map { it.song.toSong() }) }
-                .onFailure { _history.value = UiState.Error(it.message ?: "Couldn't load history") }
+                .onFailure { if (it is CancellationException) return@onFailure; _history.value = UiState.Error(it.message ?: "Couldn't load history") }
         }
     }
 
@@ -438,7 +443,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!auth.isLoggedIn) return
         _playlistsLoading.value = true
         viewModelScope.launch {
-            runCatching { withContext(Dispatchers.IO) { yt.getUserPlaylistsResult() } }
+            runCatching { onIo { yt.getUserPlaylistsResult() } }
                 .onSuccess { r ->
                     val owned = r.items.filterIsInstance<PlaylistItem>().filter { it.isEditable }
                     _playlists.value = owned.map { UserPlaylist(it.id.removePrefix("VL"), it.title, it.subtitle ?: it.author.orEmpty(), it.thumbnail) }
@@ -642,9 +647,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun reloadDetail(browseId: String) {
         viewModelScope.launch {
             val type = browseTypeOf(browseId)
-            runCatching { withContext(Dispatchers.IO) { loadPage(browseId, type) } }
+            runCatching { onIo { loadPage(browseId, type) } }
                 .onSuccess { loaded -> updateDetail(browseId) { loaded(it) } }
-                .onFailure { e -> updateDetail(browseId) { it.copy(songs = UiState.Error(e.message ?: "Couldn't load this page")) } }
+                .onFailure { e -> if (e is CancellationException) return@onFailure; updateDetail(browseId) { it.copy(songs = UiState.Error(e.message ?: "Couldn't load this page")) } }
         }
     }
 
@@ -805,7 +810,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val r = lyricsRequest ?: return
         val repo = lyricsRepo ?: return
         viewModelScope.launch {
-            val chosen = runCatching { withContext(Dispatchers.IO) { repo.selectProviderResult(r.videoId, result) } }.getOrDefault(result)
+            val chosen = runCatching { onIo { repo.selectProviderResult(r.videoId, result) } }.getOrDefault(result)
             _lyrics.value = toLyricLines(chosen.lyrics)
             _lyricsProviderName.value = chosen.providerName
             _lyricsSource.value = LyricsSource.fromProviderName(chosen.provider.name)
@@ -897,12 +902,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .collect {
                     loadHome()
                     loadPlaylists()
+                    // The library belongs to the account, so it follows a sign-in or account switch.
+                    if (libraryRequested) loadLibrary()
                 }
         }
         if (auth.isLoggedIn) SongLikeState.refreshLikesFromRemoteAsync()
     }
 
+    /**
+     * A YouTube call on the IO dispatcher. Metrolist cancels a request whose session changed
+     * while it ran (the session being restored at launch, a sign-in, a region change); that
+     * isn't a failure, so the call is made again under the new session.
+     */
+    private suspend fun <T> onIo(block: suspend () -> T): T {
+        repeat(SESSION_RETRIES) {
+            try {
+                return withContext(Dispatchers.IO) { block() }
+            } catch (e: CancellationException) {
+                // Our own job being cancelled is a real cancellation: let it through.
+                currentCoroutineContext().ensureActive()
+            }
+        }
+        return withContext(Dispatchers.IO) { block() }
+    }
+
     companion object {
+        private const val SESSION_RETRIES = 2
         fun browseTypeOf(browseId: String, fallback: BrowseType = BrowseType.OTHER): BrowseType = when {
             browseId.startsWith("MPRE") -> BrowseType.ALBUM
             browseId.startsWith("UC") || browseId.startsWith("FEmusic_library_corpus_artist") -> BrowseType.ARTIST

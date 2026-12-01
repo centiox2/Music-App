@@ -435,7 +435,7 @@ private fun GroupHeading(text: String, pin: Boolean = false, top: androidx.compo
     }
 }
 
-/** A playlist row: cover, name, "Playlist · 44 songs" (with a mark when it's offline), ⋯. */
+/** A playlist row: cover, name, "Versee · 44 tracks" (with a mark when it's offline), ⋯. */
 @Composable
 private fun PlaylistRow(g: GlowState, item: ShelfItem, view: PlaylistsView, onMenu: () -> Unit) {
     val c = Glow.colors
@@ -459,7 +459,8 @@ private fun PlaylistRow(g: GlowState, item: ShelfItem, view: PlaylistsView, onMe
                     Spacer(Modifier.width(5.dp))
                 }
                 GlowText(
-                    listOf("Playlist", item.subtitle).filter { it.isNotBlank() }.joinToString(" · "),
+                    // The tab already says these are playlists, so just who made it and how long it is.
+                    item.subtitle.ifBlank { "Playlist" },
                     GlowType.secondary,
                     color = c.textSecondary,
                     maxLines = 1,

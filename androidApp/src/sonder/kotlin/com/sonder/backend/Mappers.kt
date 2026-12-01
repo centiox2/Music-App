@@ -117,7 +117,12 @@ fun YTItem.browseId(): String? = when (this) {
     else -> null
 }
 
-fun YTItem.subtitle(): String = when (this) {
+/** The line under an item, with the Glow screens' "·" between parts rather than YouTube's "•". */
+fun YTItem.subtitle(): String = rawSubtitle().replace(BULLET, " · ")
+
+private val BULLET = Regex("""\s*•\s*""")
+
+private fun YTItem.rawSubtitle(): String = when (this) {
     is SongItem -> listOfNotNull(artists.names().ifBlank { null }, album?.name).joinToString(" • ")
     is AlbumItem -> listOfNotNull(type, artists.names().ifBlank { null }, year).joinToString(" • ")
     is ArtistItem -> subscribers ?: monthlyListeners ?: "Artist"

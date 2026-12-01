@@ -790,7 +790,7 @@ private fun AlbumHero(
     val g = LocalGlow.current
     val vm = g.vm
     val dim = onTint.copy(alpha = 0.7f)
-    val subtitleParts = page.subtitle.split(" • ", " · ").map { it.trim() }.filter { it.isNotEmpty() }
+    val subtitleParts = page.subtitle.split(SUBTITLE_SEPARATOR).map { it.trim() }.filter { it.isNotEmpty() }
     // The album's artists, each with their page where any track on it names it.
     val credit = subtitleParts.firstOrNull().orEmpty()
     val known = songs.flatMap { it.artists }.filter { it.browseId != null }

@@ -189,9 +189,12 @@ fun CollectionHeader(
  * "12 songs · 47 min" (YouTube's and ours used to sit side by side, saying it twice).
  */
 fun subtitleWithoutCounts(subtitle: String): List<String> =
-    subtitle.split(" • ", " · ").map { it.trim() }.filter { part ->
+    subtitle.split(SUBTITLE_SEPARATOR).map { it.trim() }.filter { part ->
         part.isNotEmpty() && !COUNT.matches(part) && !DURATION.matches(part) && !part.equals("Playlist", true)
     }
+
+/** "•" or "·" between subtitle parts, whatever spaces (plain, non-breaking, thin) sit around it. */
+val SUBTITLE_SEPARATOR = Regex("""\s*[•·]\s*""")
 
 private val COUNT = Regex("(?i)^[\\d.,]+\\s*[KkMm]?\\s+(tracks?|songs?|episodes?|videos?)$")
 private val DURATION = Regex("(?i)^(\\d+\\+?\\s*(hours?|hrs?|minutes?|mins?|seconds?|secs?)[, ]*)+$")
