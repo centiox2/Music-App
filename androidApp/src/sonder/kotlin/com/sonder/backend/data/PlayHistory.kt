@@ -65,6 +65,11 @@ object PlayHistory {
         persist(merged)
     }
 
+    /** Adds the plays in a backup's history ([exportRaw]'s form) to what is here. */
+    fun mergeRaw(raw: String) {
+        runCatching { parse(raw) }.getOrNull()?.let(::mergeOlder)
+    }
+
     /** The whole history as stored, for a backup. */
     fun exportRaw(): String = prefs?.getString(KEY, null) ?: "[]"
 

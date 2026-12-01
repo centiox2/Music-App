@@ -1,5 +1,8 @@
 package com.sonder.ui.glow
 
+import android.content.Context
+import kotlinx.coroutines.delay
+import com.sonder.backend.data.SonderBackupImport
 import android.content.Intent
 import android.net.Uri
 import android.text.format.Formatter
@@ -219,7 +222,12 @@ fun GlowBackupPage() {
             }
         }
     }
-    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> restoreUri = uri }
+    // Backups from Sonder before Metrolist are its own JSON; they're added to what's here.
+    var oldSonder by remember { mutableStateOf(false) }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        oldSonder = uri != null && SonderBackupImport.isSonderBackup(context, uri)
+        restoreUri = uri
+    }
     fun frequencyLabel(value: String) = when (value) {
         AutoBackupFrequency.DAILY.name -> "Every day"
         AutoBackupFrequency.MONTHLY.name -> "Every month"
@@ -239,7 +247,7 @@ fun GlowBackupPage() {
             })
             CardDivider()
             SettingRow("Restore", subtitle = "Replace what's on this phone with a backup", onClick = {
-                if (!busy) open.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                if (!busy) open.launch(arrayOf("application/zip", "application/json", "application/octet-stream", "*/*"))
             })
         }
         GroupLabel("Automatic")
@@ -267,7 +275,26 @@ fun GlowBackupPage() {
             }
         }
     }
-    restoreUri?.let { uri ->
+    restoreUri?.takeIf { oldSonder }?.let { uri ->
+        ConfirmSheet(
+            "Restore this Sonder backup?",
+            "Your listening statistics, recent plays, search history and look are added to this phone. Sonder restarts when it's done.",
+            "Restore",
+            { restoreUri = null },
+        ) {
+            scope.launch {
+                busy = true
+                val result = runCatching { SonderBackupImport.import(context.applicationContext, uri, database) }
+                busy = false
+                result.onSuccess {
+                    g.notify("Restored ${"%,d".format(it.plays)} plays of ${"%,d".format(it.songs)} songs")
+                    delay(1200)
+                    restartApp(context)
+                }.onFailure { g.notify("Couldn't restore: ${it.message ?: "unreadable backup"}") }
+            }
+        }
+    }
+    restoreUri?.takeUnless { oldSonder }?.let { uri ->
         ConfirmSheet(
             "Restore this backup?",
             "Your library, playlists and settings on this phone are replaced. Sonder restarts when it's done.",
@@ -613,4 +640,11 @@ private fun BandSlider(db: Float, hz: Float, enabled: Boolean, modifier: Modifie
             maxLines = 1,
         )
     }
+}
+
+/** Starts Sonder afresh, so settings written straight to storage are read again. */
+private fun restartApp(context: Context) {
+    val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
+    context.startActivity(Intent.makeRestartActivityTask(launch.component))
+    Runtime.getRuntime().exit(0)
 }

@@ -49,6 +49,9 @@ enum class ForeignLibraryFamily {
     SIMPMUSIC,
 
     PRISM,
+
+    // Sonder's own JSON backups, read by the Sonder app rather than from a database.
+    SONDER,
 }
 
 data class ForeignArtist(
@@ -165,6 +168,7 @@ fun SQLiteConnection.readForeignLibrary(): ForeignLibrary {
         ForeignLibraryFamily.KREATE -> readViMusic(ViMusicNames.KREATE, tables)
         ForeignLibraryFamily.SIMPMUSIC -> readSimpMusic(tables)
         ForeignLibraryFamily.PRISM -> readPrism()
+        ForeignLibraryFamily.SONDER -> throw UnsupportedForeignLibraryException()
     }
 }
 
