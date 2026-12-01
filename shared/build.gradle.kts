@@ -66,4 +66,8 @@ kotlin {
 android {
     namespace = "com.music.bitchord.shared"
     compileSdk = 36
+    // Without a minSdk the manifest merger grants READ_PHONE_STATE to the app.
+    defaultConfig {
+        minSdk = 26
+    }
 }
