@@ -28,7 +28,7 @@ permissions:
   contents: write # to publish the release downloads
 
 concurrency:
-  group: build-apk-${{ github.ref }}
+  group: build-apk-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
