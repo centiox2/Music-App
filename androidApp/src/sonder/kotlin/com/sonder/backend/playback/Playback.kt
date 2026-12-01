@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.metrolist.android.listentogether.AndroidListenTogetherManager
 import com.metrolist.android.playback.PlayerConnection
 import com.metrolist.android.playback.SongDownloadManager
 import com.metrolist.shared.settings.Settings
@@ -176,8 +177,11 @@ class PlaybackActions(
     private val connection: PlayerConnection? get() = controller()?.connection
     private val downloads: SongDownloadManager? get() = KoinPlatform.getKoinOrNull()?.getOrNull()
 
-    /** Listen Together guests can't drive the host's queue; Metrolist enforces that itself. */
-    fun refusedByHost(): Boolean = Settings.shared.isQueueLocked
+    /**
+     * Whether this phone is a Listen Together guest whose host has locked playback. (Metrolist's
+     * isQueueLocked is only the queue's reorder lock, on by default, so it can't stand in here.)
+     */
+    fun refusedByHost(): Boolean = AndroidListenTogetherManager.isGuestPlaybackLocked
 
     fun togglePlayPause() {
         connection?.togglePlayPause()
