@@ -941,6 +941,7 @@ private fun LyricsPane(modifier: Modifier) {
     }
     val entries = remember(romanized, translated) { romanized.withTranslations(translated) }
     val lyricsClock = remember(trackId) { com.music.bitchord.ui.glow.lyrics.LyricsClock() }
+    val playbackSpeed by AppSettings.playbackSpeed.collectAsStateWithLifecycle()
     val positionFlow = remember { kotlinx.coroutines.flow.MutableStateFlow(player.position.positionMs) }
     LaunchedEffect(positionFlow) {
         androidx.compose.runtime.snapshotFlow { player.position.positionMs }.collect { positionFlow.value = it }
@@ -963,7 +964,7 @@ private fun LyricsPane(modifier: Modifier) {
                     val controller = g.controller
                     val raw = (if (com.music.bitchord.playback.cast.CastController.state.value.casting) null else com.music.bitchord.playback.LivePosition.positionMs(controller?.currentMediaItem?.mediaId))
                         ?: controller?.currentPosition ?: player.position.positionMs
-                    lyricsClock.next(raw, player.isPlaying && !player.isLoading)
+                    lyricsClock.next(raw, player.isPlaying && !player.isLoading, speed = com.music.bitchord.data.settings.AppSettings.playbackSpeed.value)
                 },
                 // A flow the view reads while drawing, as Metrolist feeds it. Passing the position
                 // as a plain value rebuilt the whole lyrics view on every position update (twice a
@@ -972,6 +973,7 @@ private fun LyricsPane(modifier: Modifier) {
                 // Sonder's own nudge (Settings) and this song's (the lyrics menu) add up.
                 timingOffsetMs = state.timingOffsetMs + sonderOffset,
                 isPlaying = player.isPlaying,
+                playbackSpeed = playbackSpeed,
                 onSeek = { ms, _ -> if (!g.actions.refusedByHost()) g.controller?.seekTo(ms) },
                 isLoading = state.isLoading && entries.isEmpty(),
                 onShareSelection = { text -> g.shareUrl(player.song?.title.orEmpty(), text) },
