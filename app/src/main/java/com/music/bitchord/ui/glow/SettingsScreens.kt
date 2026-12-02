@@ -85,7 +85,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import com.music.bitchord.BuildConfig
-import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.AudioQuality
@@ -395,7 +394,6 @@ fun StorageScreen() {
                     AudioCache.clear { refresh++ }
                 } else if (which == "lyrics") {
                     scope.launch(Dispatchers.IO) {
-                        com.music.bitchord.data.LyricsCache.clear(context)
                         com.metrolist.shared.repository.SonderLyricsRepository.clearSaved()
                     }
                 } else {

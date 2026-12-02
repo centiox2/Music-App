@@ -45,6 +45,12 @@ data class SonderLyricsState(
     /** This song's own timing nudge, in ms (Metrolist's per-song offset). */
     val timingOffsetMs: Int = 0,
     val providerSearch: LyricsProviderSearch? = null,
+    /** The song's writers: the lyrics document's own, else YouTube Music's credits. */
+    val songwriters: List<String> = emptyList(),
+    /** Lines being translated right now, for the view's shimmer. */
+    val translationProgress: com.metrolist.shared.model.LyricsTranslationProgress = com.metrolist.shared.model.LyricsTranslationProgress(),
+    /** "AI translation for this track" in the lyrics menu (Metrolist's manual translation). */
+    val manualAiTranslation: Boolean = false,
 )
 
 class SonderLyricsSession(
@@ -53,6 +59,13 @@ class SonderLyricsSession(
     private val isOnline: () -> Boolean,
 ) {
     private val _state = MutableStateFlow(SonderLyricsState())
+
+    /** Translation failures, each to be shown once (Metrolist's snackbar). */
+    val translationFailures = kotlinx.coroutines.flow.MutableSharedFlow<com.metrolist.shared.api.lyrics.LyricsTranslationFailure>(extraBufferCapacity = 4)
+
+    /** The lines as parsed, before translation and romanization are added to them. */
+    private var parsedEntries: List<LyricsEntry> = emptyList()
+    private var enrichJob: Job? = null
     val state: StateFlow<SonderLyricsState> = _state.asStateFlow()
 
     private data class Request(
@@ -96,6 +109,8 @@ class SonderLyricsSession(
         request = r
         job?.cancel()
         _state.value.providerSearch?.cancel()
+        enrichJob?.cancel()
+        parsedEntries = emptyList()
         val query = com.music.bitchord.data.LyricsQuery.of(title, artist, isVideo)
         _state.value = SonderLyricsState(
             videoId = videoId,
@@ -113,9 +128,7 @@ class SonderLyricsSession(
             }
             // A downloaded file carries the lyrics found when it was saved: shown at once, and the
             // only lyrics there are offline. Online they stand in until a source answers.
-            val embedded = r.localUri?.let { com.music.bitchord.data.lyrics.EmbeddedLyrics.forUri(context, it) }
-                ?.takeIf { it.isNotEmpty() }
-                ?.let { if (it.any { l -> l.timeMs > 0 }) it.toMetrolistText() else it.joinToString("\n") { l -> l.text } }
+            val embedded = r.localUri?.let { com.music.bitchord.data.lyrics.EmbeddedLyrics.rawFor(context, it) }
             if (embedded != null) show(r, embedded, LOCAL_FILE, done = !isOnline())
             if (embedded != null && !isOnline()) return@launch
             val found = runCatching {
@@ -131,6 +144,10 @@ class SonderLyricsSession(
                 ) { better -> if (request == r) show(r, better.lyrics, better.provider, done = false) }
             }.getOrNull()
             if (request != r) return@launch
+            launch {
+                val writers = SonderLyricsRepository.getSongwriters(videoId, isOnline)
+                if (request == r && writers.isNotEmpty()) _state.update { if (it.songwriters.isEmpty()) it.copy(songwriters = writers) else it }
+            }
             when {
                 found != null -> show(r, found.lyrics, found.provider, edited = found.isUserSelected && found.provider == USER_LYRICS_PROVIDER, done = true)
                 embedded != null -> show(r, embedded, LOCAL_FILE, done = true)
@@ -143,17 +160,64 @@ class SonderLyricsSession(
         if (request != r) return
         val document = LyricsUtils.parseMlxDocument(raw)
         val entries = document?.lines ?: LyricsUtils.parseLyrics(raw)
+        parsedEntries = entries
         _state.update {
             it.copy(
                 raw = raw,
                 provider = provider,
                 entries = entries,
                 document = document,
+                songwriters = document?.song?.songwriters?.takeIf { it.isNotEmpty() } ?: it.songwriters,
                 edited = edited,
                 isLoading = !done,
                 checked = done || entries.isNotEmpty(),
             )
         }
+        if (done) enrich()
+    }
+
+    /**
+     * Metrolist's enrichment: translation (when "Show translations" or this song's AI translation
+     * is on) and romanization, added to the lines already showing. Run again when those
+     * settings change.
+     */
+    fun enrich() {
+        val r = request ?: return
+        val entries = parsedEntries
+        enrichJob?.cancel()
+        if (entries.isEmpty()) return
+        val manual = _state.value.manualAiTranslation
+        enrichJob = scope.launch {
+            try {
+                val enriched = enrichment.enrichLyricsEntries(
+                    r.videoId,
+                    entries,
+                    forceAiTranslation = manual,
+                    onTranslationProgress = { progress ->
+                        if (request == r) _state.update { it.copy(translationProgress = progress) }
+                    },
+                    onTranslationFailure = { failure ->
+                        if (request == r) {
+                            _state.update { it.copy(manualAiTranslation = false, translationProgress = com.metrolist.shared.model.LyricsTranslationProgress()) }
+                            translationFailures.tryEmit(failure)
+                        }
+                    },
+                )
+                if (request == r && parsedEntries === entries) _state.update { it.copy(entries = enriched) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("Sonder", "lyrics enrichment failed", e)
+            } finally {
+                if (request == r) _state.update { it.copy(translationProgress = com.metrolist.shared.model.LyricsTranslationProgress()) }
+            }
+        }
+    }
+
+    /** The lyrics menu's "AI translation for this track". */
+    fun setManualAiTranslation(enabled: Boolean) {
+        _state.update { it.copy(manualAiTranslation = enabled) }
+        enrich()
     }
 
     fun refetch(title: String? = null, artist: String? = null) {
@@ -192,11 +256,18 @@ class SonderLyricsSession(
         _state.update { it.copy(timingOffsetMs = ms) }
     }
 
-    fun saveEdit(text: String) {
+    /** Metrolist's editor saved (or reverted) this song's lyrics: show what is stored now. */
+    fun editorChanged() {
         val r = request ?: return
-        job?.cancel()
-        com.music.bitchord.data.UserLyrics.save(context, r.videoId, text)
-        show(r, text, USER_LYRICS_PROVIDER, edited = true, done = true)
+        scope.launch {
+            val text = withContext(Dispatchers.IO) { com.music.bitchord.data.UserLyrics.getText(context, r.videoId) }
+            if (text != null) {
+                job?.cancel()
+                show(r, text, USER_LYRICS_PROVIDER, edited = true, done = true)
+            } else {
+                refetch()
+            }
+        }
     }
 
     fun removeEdit() {
@@ -206,6 +277,15 @@ class SonderLyricsSession(
     }
 
     companion object {
+        private val enrichment by lazy {
+            val http = SonderLyricsRepository.http
+            val catalog = com.metrolist.shared.api.lyrics.AiModelCatalog(http)
+            com.metrolist.shared.repository.SonderLyricsEnrichment(
+                com.metrolist.shared.api.lyrics.LyricsTranslationClient(http, catalog),
+                catalog,
+            )
+        }
+
         /** The lyrics written into a downloaded song's own file. */
         const val LOCAL_FILE = "Local"
     }

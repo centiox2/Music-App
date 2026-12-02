@@ -541,7 +541,26 @@ private fun GlowRoot(state: GlowState) {
     if (state.lyricsMenuOpen) LyricsMenuSheet(onDismiss = { state.lyricsMenuOpen = false })
     if (state.lyricsOffsetOpen) LyricsOffsetSheet(onDismiss = { state.lyricsOffsetOpen = false })
     if (state.lyricsSearchOpen) LyricsSearch(onDismiss = { state.lyricsSearchOpen = false })
-    if (state.lyricsEditorOpen) LyricsEditor(state.lyricsEditorText, onDismiss = { state.lyricsEditorOpen = false })
+    if (state.lyricsEditorOpen) {
+        // Metrolist's lyrics editor (timestamps per line and word, tap-to-stamp at the playing
+        // position, undo/redo, autosaved drafts, import and revert).
+        val song = state.player.song
+        val position = androidx.compose.runtime.rememberUpdatedState(state.player.position.positionMs)
+        com.music.bitchord.ui.glow.lyrics.MetrolistTheme {
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.metrolist.shared.ui.playback.LocalPlaybackController provides
+                    com.metrolist.shared.ui.playback.PlaybackController { state.controller?.currentPosition ?: position.value },
+            ) {
+                com.metrolist.shared.ui.components.lyrics.LyricsEditorScreen(
+                    songId = song?.videoId.orEmpty(),
+                    songTitle = song?.title.orEmpty(),
+                    rawLyrics = state.lyricsEditorText,
+                    onChanged = { state.vm.lyricsSession.editorChanged() },
+                    onDismiss = { state.lyricsEditorOpen = false },
+                )
+            }
+        }
+    }
     state.songDetails?.let { song -> SongDetailsSheet(song, onDismiss = { state.songDetails = null }) }
     if (state.channelPickerOpen && signedIn) {
         ChannelPickerSheet(state.channelPickerAfterSignIn, onDismiss = { state.channelPickerOpen = false })

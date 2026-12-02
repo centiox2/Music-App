@@ -60,43 +60,16 @@ object EmbeddedLyrics {
     private const val MAX_TAG_BYTES = 8 * 1024 * 1024
 
     /**
-     * The lyrics inside [uriString], or null when it has none worth showing.
-     *
-     * Touches the filesystem, so it runs on [Dispatchers.IO] regardless of
-     * where it is called from.
+     * The lyrics text inside [uriString] (Sonder's own field first, then the container's
+     * standard one), for Metrolist's parser; null when it has none. Runs on [Dispatchers.IO].
      */
-    suspend fun forUri(context: Context, uriString: String): List<LyricLine>? =
+    suspend fun rawFor(context: Context, uriString: String): String? =
         withContext(Dispatchers.IO) {
-            val raw = runCatching { read(context, Uri.parse(uriString)) }
+            runCatching { read(context, Uri.parse(uriString)) }
                 .onFailure { Log.d(TAG, "no embedded lyrics in $uriString: ${it.message}") }
                 .getOrNull()
-                ?: return@withContext null
-            // The same last pass the network sources get, so a downloaded track
-            // and a streamed one draw their backing vocals the same way.
-            linesOf(raw)?.withBackgroundVocals()
+                ?.takeIf { it.isNotBlank() }
         }
-
-    /**
-     * [raw] as lines: LRC where it is stamped, else the words as plain,
-     * unsynced lines — which is how most taggers store lyrics, and what an
-     * MP3's `USLT` usually holds (#1020). Null when there is nothing to show.
-     */
-    internal fun linesOf(raw: String): List<LyricLine>? {
-        val synced = LrcLib.parseLrc(raw).takeIf { lines -> lines.any { it.text.isNotBlank() } }
-        if (synced != null) return synced
-        // An LRC header with no stamped lines under it (`[ar:…]`, `[ti:…]`,
-        // `[length:…]`) is metadata, not words to sing.
-        return raw.lineSequence().map { it.trim() }
-            .filter { it.isNotEmpty() && !LRC_ID_TAG.matches(it) }
-            .map { LyricLine(0L, it) }.toList().ifEmpty { null }
-    }
-
-    /**
-     * Whether [lines] carry timing. Only timed lyrics from the file end the
-     * lookup; plain ones are a fallback a network source may still beat with
-     * synced lines, as every MP3 got before its `USLT` was read.
-     */
-    fun isSynced(lines: List<LyricLine>): Boolean = lines.any { it.timeMs > 0L }
 
     /** The raw LRC text for the file, preferring this app's word-timed field. */
     private fun read(context: Context, uri: Uri): String? =

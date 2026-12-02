@@ -9,6 +9,18 @@ object MetrolistIcons {
     val Filled: MetrolistIconsFilled = MetrolistIconsFilled
     val Default: MetrolistIconsFilled = MetrolistIconsFilled
     val Outlined: MetrolistIconsOutlined = MetrolistIconsOutlined
+
+    object AutoMirrored {
+        object Filled {
+            val ArrowBack: ImageVector by lazy {
+                materialSymbol(
+                    name = "AutoMirrored.Filled.ArrowBack",
+                    pathData = "m313-440 224 224-57 56-320-320 320-320 57 56-224 224h487v80H313Z",
+                    autoMirror = true,
+                )
+            }
+        }
+    }
 }
 
 object MetrolistIconsFilled {
@@ -64,6 +76,20 @@ object MetrolistIconsFilled {
 }
 
 object MetrolistIconsOutlined {
+    val Delete: ImageVector by lazy {
+        materialSymbol(
+            name = "Outlined.Delete",
+            pathData = "M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z",
+        )
+    }
+
+    val MoreVert: ImageVector by lazy {
+        materialSymbol(
+            name = "Outlined.MoreVert",
+            pathData = "M480-160q-33 0-56.5-23.5T400-240q0-33 23.5-56.5T480-320q33 0 56.5 23.5T560-240q0 33-23.5 56.5T480-160Zm0-240q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm0-240q-33 0-56.5-23.5T400-720q0-33 23.5-56.5T480-800q33 0 56.5 23.5T560-720q0 33-23.5 56.5T480-640Z",
+        )
+    }
+
     val Cached: ImageVector by lazy {
         materialSymbol(
             name = "Outlined.Cached",

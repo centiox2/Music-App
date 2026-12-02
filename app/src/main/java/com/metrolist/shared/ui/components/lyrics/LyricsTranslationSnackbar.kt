@@ -40,3 +40,6 @@ fun LyricsTranslationSnackbar(
         }
     }
 }
+
+/** The failure's message as text, for hosts that show it in their own toast. */
+fun translationFailureMessage(failure: LyricsTranslationFailure): String = failure.messageResource().value

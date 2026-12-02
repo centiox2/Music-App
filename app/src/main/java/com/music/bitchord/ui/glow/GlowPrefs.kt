@@ -120,7 +120,6 @@ object GlowPrefs {
     val playlistGrid: StateFlow<Boolean> = _playlistGrid.asStateFlow()
 
     fun init(context: Context) {
-        com.music.bitchord.ui.glow.lyrics.TranslationPrefs.init(context)
         com.metrolist.shared.settings.Settings.init(context)
         com.metrolist.shared.repository.SonderLyricsRepository.init(context)
         // Once: a phone or TV that had word-by-word lyrics or the blur turned off keeps them off.
@@ -194,7 +193,6 @@ object GlowPrefs {
             }
         }.commit()
         prefs = null
-        com.music.bitchord.ui.glow.lyrics.TranslationPrefs.reload(context)
         init(context)
     }
 

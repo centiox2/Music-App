@@ -99,7 +99,7 @@ internal fun backgroundTranslationSourceLine(entry: LyricsEntry): String =
             ?: entry.backgroundText.orEmpty()
     }
 
-private fun romanizedWordText(words: List<WordTimestamp>?): String? =
+internal fun romanizedWordText(words: List<WordTimestamp>?): String? =
     words
         ?.filterNot(WordTimestamp::isBackground)
         ?.joinToString("") { it.text + if (it.hasTrailingSpace) " " else "" }
@@ -128,7 +128,7 @@ internal fun needsDictionaryPreparation(
     romanizationEnabled: Boolean,
 ): Boolean = romanizationEnabled && needsLocalRomanizationOrAlignment(entry)
 
-private fun mergeRomanizedWords(
+internal fun mergeRomanizedWords(
     entry: LyricsEntry,
     generated: List<WordTimestamp>,
 ): List<WordTimestamp> {
@@ -182,3 +182,19 @@ internal fun LyricsEntry.withAlignedRomanizedWords(): LyricsEntry {
     val romanizedLine = romanizedText ?: return this
     return alignRomanizedWords(this, romanizedLine, null)?.let { copy(romanizedWords = mergeRomanizedWords(this, it)) } ?: this
 }
+
+internal fun needsDictionaryForAiAlignment(
+    nonEmpty: List<Pair<Int, LyricsEntry>>,
+    romanizedLines: List<String>?,
+    romanizedWordsPerLine: List<List<String>?>?,
+): Boolean =
+    nonEmpty.indices.any { translationIndex ->
+        val entry = nonEmpty[translationIndex].second
+        val wordCount = entry.words.orEmpty().count { !entry.isBackground && !it.isBackground }
+        val romanized = romanizedLines?.getOrNull(translationIndex)
+        val aiWords = romanizedWordsPerLine?.getOrNull(translationIndex)
+        !romanized.isNullOrBlank() &&
+            wordCount > 0 &&
+            !hasCompleteRomanizedWords(entry) &&
+            aiWords?.size != wordCount
+    }

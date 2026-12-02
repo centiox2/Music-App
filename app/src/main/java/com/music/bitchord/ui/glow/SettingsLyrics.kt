@@ -49,7 +49,6 @@ import com.metrolist.shared.repository.SonderLyricsRepository
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.components.lyrics.LyricsView
 import com.music.bitchord.ui.glow.lyrics.MetrolistTheme
-import com.music.bitchord.ui.glow.lyrics.TranslationPrefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -143,8 +142,6 @@ fun LyricsSettingsScreen() {
     val c = Glow.colors
     val s = Settings.shared
     val keepOn by GlowPrefs.lyricsKeepScreenOn.collectAsStateWithLifecycle()
-    val translate by TranslationPrefs.showTranslation.collectAsStateWithLifecycle()
-    val translateProvider by TranslationPrefs.provider.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var confirmClear by remember { mutableStateOf(false) }
     SettingsPage("Lyrics") {
@@ -229,7 +226,7 @@ fun LyricsSettingsScreen() {
                 chevron = true,
             ) { g.push(Route.SettingsLyricsSources) }
             CardDivider(start = 58.dp)
-            SettingRow("Translation", icon = Icons.Rounded.Translate, value = if (translate) translateProvider.label else "Off", chevron = true) { g.push(Route.SettingsTranslation) }
+            SettingRow("Translation", icon = Icons.Rounded.Translate, value = if (s.lyricsAiTranslationEnabled) s.lyricsAiProvider else "Off", chevron = true) { g.push(Route.SettingsTranslation) }
             CardDivider(start = 58.dp)
             SettingRow("Romanization", icon = Icons.Rounded.Language, value = if (s.lyricsRomanizationEnabled) "On" else "Off", chevron = true) { g.push(Route.SettingsLyricsRomanization) }
         }
@@ -260,7 +257,6 @@ fun LyricsSettingsScreen() {
                 confirmClear = false
                 scope.launch(Dispatchers.IO) {
                     SonderLyricsRepository.clearSaved()
-                    com.music.bitchord.data.LyricsCache.clear(g.context)
                 }
                 g.notify("Saved lyrics cleared")
             }

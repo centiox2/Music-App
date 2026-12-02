@@ -80,8 +80,6 @@ import androidx.compose.runtime.getValue
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalView
-import com.music.bitchord.ui.glow.lyrics.LyricsTranslator
-import com.music.bitchord.ui.glow.lyrics.TranslationPrefs
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.slideInVertically
@@ -99,6 +97,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -382,7 +381,7 @@ private fun LandscapePlayer(song: Song) {
 private fun WidePlayer(song: Song) {
     val g = LocalGlow.current
     val c = Glow.colors
-    val lyrics by g.vm.lyrics.collectAsStateWithLifecycle()
+    val lyricsState by g.vm.lyricsState.collectAsStateWithLifecycle()
     // Opens on the lyrics tab; choosing Lyrics again closes it and centres the player.
     LaunchedEffect(Unit) { if (g.playerPane == PlayerPane.NOW_PLAYING) g.playerPane = PlayerPane.LYRICS }
     val paneOpen = g.playerPane != PlayerPane.NOW_PLAYING
@@ -448,14 +447,14 @@ private fun WidePlayer(song: Song) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (g.playerPane == PlayerPane.LYRICS && !lyrics.isNullOrEmpty()) {
-                    val translating by TranslationPrefs.showTranslation.collectAsStateWithLifecycle()
+                if (g.playerPane == PlayerPane.LYRICS && lyricsState.entries.isNotEmpty()) {
+                    val translating = com.metrolist.shared.settings.Settings.shared.lyricsShowTranslations
                     IconTap(
                         Icons.Rounded.Translate,
                         if (translating) "Hide translation" else "Translate lyrics",
                         tint = if (translating) c.text else c.textSecondary,
                         iconSize = 22.dp,
-                    ) { TranslationPrefs.setShowTranslation(!translating) }
+                    ) { com.music.bitchord.ui.glow.lyrics.toggleLyricsTranslations() }
                 }
                 if (g.playerPane == PlayerPane.LYRICS) {
                     // The lyrics menu: source, timing, translation, search.
@@ -566,7 +565,7 @@ private fun PlayerHeader(song: Song, lyricsMenu: Boolean = false) {
             }
         }
         if (g.playerPane == PlayerPane.LYRICS && lyricsState.entries.isNotEmpty()) {
-            val translating by TranslationPrefs.showTranslation.collectAsStateWithLifecycle()
+            val translating = com.metrolist.shared.settings.Settings.shared.lyricsShowTranslations
             val tint by animateColorAsState(if (translating) c.onPrimary else c.text, label = "translateTint")
             val bg by animateColorAsState(if (translating) c.primary else Color.Transparent, label = "translateBg")
             Box(
@@ -576,7 +575,7 @@ private fun PlayerHeader(song: Song, lyricsMenu: Boolean = false) {
                     .size(40.dp)
                     .clip(CircleShape)
                     .background(bg)
-                    .clickable { TranslationPrefs.setShowTranslation(!translating) }
+                    .clickable { com.music.bitchord.ui.glow.lyrics.toggleLyricsTranslations() }
                     .semantics { contentDescription = if (translating) "Hide translation" else "Translate lyrics" },
                 contentAlignment = Alignment.Center,
             ) {
@@ -902,16 +901,8 @@ private fun LyricsPane(modifier: Modifier) {
     val vm = g.vm
     val c = Glow.colors
     val state by vm.lyricsState.collectAsStateWithLifecycle()
-    val lyrics by vm.lyrics.collectAsStateWithLifecycle()
-    val sonderOffset by AppSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
     val keepOn by GlowPrefs.lyricsKeepScreenOn.collectAsStateWithLifecycle()
     val liquid by GlowPrefs.liquidBackground.collectAsStateWithLifecycle()
-    val translate by TranslationPrefs.showTranslation.collectAsStateWithLifecycle()
-    val provider by TranslationPrefs.provider.collectAsStateWithLifecycle()
-    val mode by TranslationPrefs.mode.collectAsStateWithLifecycle()
-    val model by TranslationPrefs.model.collectAsStateWithLifecycle()
-    val language by AppSettings.translationLanguage.collectAsStateWithLifecycle()
-    val status by LyricsTranslator.status.collectAsStateWithLifecycle()
     val player by rememberUpdatedState(g.player)
     val trackId = g.player.song?.videoId.orEmpty()
     val view = LocalView.current
@@ -920,40 +911,62 @@ private fun LyricsPane(modifier: Modifier) {
         if (keepOn) view.keepScreenOn = true
         onDispose { view.keepScreenOn = was }
     }
-    var retry by remember { mutableIntStateOf(0) }
-    val translated by produceState<List<LyricLine>?>(null, lyrics, translate, provider, mode, model, language, trackId, retry) {
-        value = null
-        val lines = lyrics
-        if (!translate || lines.isNullOrEmpty()) {
-            LyricsTranslator.reset()
-            return@produceState
+    // Metrolist re-translates and re-romanizes the lines already showing when these change.
+    val metro = com.metrolist.shared.settings.Settings.shared
+    val enrichKey = listOf(
+        metro.lyricsAiTranslationEnabled, metro.lyricsAiProvider, metro.lyricsAiModel, metro.lyricsAiTargetLanguage,
+        metro.lyricsAiTranslationMode, metro.lyricsAiActivationMode, metro.lyricsAiApiKeys, metro.lyricsAiBaseUrl,
+        metro.lyricsDeepLApiKey, metro.lyricsDeepLFormality, metro.lyricsAiSystemPrompt,
+        metro.lyricsRomanizationEnabled, metro.lyricsRomanizeLanguages, metro.lyricsRomanizeCyrillicByLine,
+    )
+    var lastEnrichKey by remember { mutableStateOf(enrichKey) }
+    LaunchedEffect(enrichKey) {
+        if (enrichKey != lastEnrichKey) {
+            lastEnrichKey = enrichKey
+            vm.lyricsSession.enrich()
         }
-        value = LyricsTranslator.translate(trackId, lines)
     }
-    // Metrolist shows a translation under its line when "Show translations" is on.
-    LaunchedEffect(translate) { com.metrolist.shared.settings.Settings.shared.lyricsShowTranslations = translate }
-    // Metrolist's romanization, worked out on the device when it's switched on.
-    val romanize = com.metrolist.shared.settings.Settings.shared.lyricsRomanizationEnabled
-    val romanizeLanguages = com.metrolist.shared.settings.Settings.shared.lyricsRomanizeLanguages
-    val romanized by produceState(state.entries, state.entries, romanize, romanizeLanguages) {
-        value = state.entries
-        if (romanize) value = runCatching { com.metrolist.shared.repository.SonderLyricsRomanization.romanize(state.entries) }.getOrDefault(state.entries)
+    // Metrolist's translation failure message, as Sonder's toast.
+    LaunchedEffect(Unit) {
+        vm.lyricsSession.translationFailures.collect { failure ->
+            g.notify(com.metrolist.shared.ui.components.lyrics.translationFailureMessage(failure))
+        }
     }
-    val entries = remember(romanized, translated) { romanized.withTranslations(translated) }
+    val entries = state.entries
     val lyricsClock = remember(trackId) { com.music.bitchord.ui.glow.lyrics.LyricsClock() }
     val playbackSpeed by AppSettings.playbackSpeed.collectAsStateWithLifecycle()
     val positionFlow = remember { kotlinx.coroutines.flow.MutableStateFlow(player.position.positionMs) }
     LaunchedEffect(positionFlow) {
         androidx.compose.runtime.snapshotFlow { player.position.positionMs }.collect { positionFlow.value = it }
     }
+    // Metrolist's share card for selected lines (image with artwork, colours and layout; or text).
+    var shareText by remember(trackId) { mutableStateOf<String?>(null) }
+    shareText?.let { text ->
+        val song = player.song
+        com.music.bitchord.ui.glow.lyrics.MetrolistTheme {
+            com.metrolist.shared.ui.components.lyrics.LyricsShareDialog(
+                text = text,
+                songId = trackId,
+                title = song?.title.orEmpty(),
+                artist = song?.artist.orEmpty(),
+                artworkUrl = song?.thumbnailUrl,
+                exportLabel = "Share",
+                isLocal = !Regex("[A-Za-z0-9_-]{11}").matches(trackId),
+                onExport = { image -> g.shareImage(image.asAndroidBitmap()) },
+                onShareText = { shared -> g.shareUrl(song?.title.orEmpty(), shared) },
+                onDismiss = { shareText = null },
+            )
+        }
+    }
     Box(modifier.fillMaxWidth()) {
         com.music.bitchord.ui.glow.lyrics.MetrolistTheme {
             com.metrolist.shared.ui.components.lyrics.LyricsView(
                 noLyricsText = "No lyrics for this song",
+                translationProgress = state.translationProgress,
                 autoScrollText = "Back to the song",
                 lyricsProvidedBy = { "Lyrics from $it" },
                 lyrics = entries,
-                songwriters = state.document?.song?.songwriters.orEmpty(),
+                songwriters = state.songwriters,
                 lyricsWrittenBy = { names -> "Written by " + names.joinToString(", ") },
                 agents = state.document?.agents.orEmpty(),
                 provider = com.metrolist.shared.model.lyricsProviderLabel(state.provider, state.document)
@@ -970,13 +983,13 @@ private fun LyricsPane(modifier: Modifier) {
                 // as a plain value rebuilt the whole lyrics view on every position update (twice a
                 // second), which showed as a stutter in the word animation.
                 currentPositionFlow = positionFlow,
-                // Sonder's own nudge (Settings) and this song's (the lyrics menu) add up.
-                timingOffsetMs = state.timingOffsetMs + sonderOffset,
+                // This song's timing (the lyrics menu); the view adds "timing for every song" itself.
+                timingOffsetMs = state.timingOffsetMs,
                 isPlaying = player.isPlaying,
                 playbackSpeed = playbackSpeed,
                 onSeek = { ms, _ -> if (!g.actions.refusedByHost()) g.controller?.seekTo(ms) },
                 isLoading = state.isLoading && entries.isEmpty(),
-                onShareSelection = { text -> g.shareUrl(player.song?.title.orEmpty(), text) },
+                onShareSelection = { text -> shareText = text },
                 textColor = c.text,
                 songId = trackId,
                 isBuffering = player.isLoading,
@@ -987,71 +1000,9 @@ private fun LyricsPane(modifier: Modifier) {
         if (state.checked && !state.isLoading && entries.isEmpty()) {
             TextAction("Search lyrics", Modifier.align(Alignment.Center).padding(top = 96.dp)) { g.lyricsMenuOpen = true }
         }
-        TranslationStatusPill(
-            status = if (translate) status else LyricsTranslator.Status.Idle,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp),
-        ) {
-            // Setup problems are fixed in settings; anything else is worth another go.
-            if (TranslationPrefs.missingSetup() != null) {
-                g.playerOpen = false
-                g.push(Route.SettingsTranslation)
-            } else {
-                retry++
-            }
-        }
     }
 }
 
-/** Puts each translated line under its original (background vocals keep theirs empty). */
-private fun List<com.metrolist.shared.model.LyricsEntry>.withTranslations(
-    translated: List<LyricLine>?,
-): List<com.metrolist.shared.model.LyricsEntry> {
-    if (translated.isNullOrEmpty()) return this
-    var main = 0
-    return map { entry ->
-        if (entry.isBackground) return@map entry
-        val line = translated.getOrNull(main++)?.text?.trim()
-        if (line.isNullOrBlank() || line.equals(entry.text.trim(), ignoreCase = true)) entry else entry.copy(translatedText = line)
-    }
-}
-
-/** Metrolist's translation header, as a Glow pill: working, done, or what went wrong. */
-@Composable
-private fun TranslationStatusPill(status: LyricsTranslator.Status, modifier: Modifier, onOpenSettings: () -> Unit) {
-    val c = Glow.colors
-    var last by remember { mutableStateOf(status) }
-    if (status !is LyricsTranslator.Status.Idle) last = status
-    AnimatedVisibility(
-        visible = status !is LyricsTranslator.Status.Idle,
-        enter = fadeIn(tween(200)) + slideInVertically(tween(260)) { -it / 2 },
-        exit = fadeOut(tween(200)) + slideOutVertically(tween(260)) { -it / 2 },
-        modifier = modifier,
-    ) {
-        val (text, error) = when (val s = last) {
-            LyricsTranslator.Status.Translating -> "Translating lyrics…" to false
-            LyricsTranslator.Status.Done -> "Lyrics translated" to false
-            is LyricsTranslator.Status.Same -> s.message to false
-            is LyricsTranslator.Status.Error -> s.message to true
-            LyricsTranslator.Status.Idle -> "" to false
-        }
-        Row(
-            Modifier
-                .clip(CircleShape)
-                .background(if (error) c.danger.copy(alpha = 0.9f) else c.glassStrong)
-                .clickable(enabled = error, onClick = onOpenSettings)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            when (last) {
-                LyricsTranslator.Status.Translating -> CircularProgressIndicator(Modifier.size(14.dp), color = c.text, strokeWidth = 2.dp)
-                LyricsTranslator.Status.Done -> Icon(Icons.Rounded.Check, null, tint = c.text, modifier = Modifier.size(16.dp))
-                else -> Icon(Icons.Rounded.Translate, null, tint = if (error) Color.White else c.text, modifier = Modifier.size(16.dp))
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(text, style = GlowType.label, color = if (error) Color.White else c.text, maxLines = 2)
-        }
-    }
-}
 
 // ---- Up next ----
 

@@ -906,3 +906,34 @@ Performance; Logs. When adding a setting, add it to `TOPICS` so search finds it.
   Changing the order, a source, captions or "prefer word-by-word" now re-runs the lookup for the
   playing song (GlowApp keys its effect on Metrolist's settings). Note "Prefer word-by-word" (on by
   default, as in Metrolist) still lets a lower source with word timing beat a line-synced one.
+- **Lyrics are Metrolist's only (round 3).** The owner asked that no BitChord lyrics code remain
+  in the lyrics path. Removed: `LyricsTranslator` (BitChord's translator), `LyricsCache`,
+  `LyricsModel`, `MetrolistLyricsParser`, `SonderLyricsRomanization`, `SonderYouTubeLyrics`,
+  `LyricsShareText`, `TranslationPrefs`, `vm.lyrics`/`lyricsLookupKey`, and their tests. Ported
+  from Metrolist instead (all under `com/metrolist/shared/`):
+  - YouTube lyrics: `YouTubeLyricsApi`, `YouTubeLyricsProvider`, `YouTubeSubtitleLyricsProvider`
+    and `youtube/lyrics/InnerTubeLyricsApi` (on InnerTubeX's client, `InnerTubeXResolver.lyricsInnerTube`).
+    `LyricsClient` has Metrolist's constructor again.
+  - Translation: `LyricsTranslationClient`, `AiProviderPresets`, `AiModelCatalog`, `OpenRouterAuth`,
+    `LyricsTranslationFailure`; Metrolist's repository translation/romanization code lives in
+    `repository/SonderLyricsEnrichment.kt` (lines 901–1582 of their `LyricsRepository`), cached per
+    song in `filesDir/metrolist_translations` (`SonderTranslationCache`). Settings page:
+    `ui/glow/SettingsTranslation.kt` (Sonder-styled). Old `cover_glow` `tr_*` keys and BitChord's
+    `lyrics_offset_ms` are migrated once (`Settings.migrateSonderTranslation`).
+  - Editor: Metrolist's `LyricsEditorScreen` + `LyricsEditor` + autosaved drafts
+    (`filesDir/lyrics_drafts`), opened by the menu's Edit tile from `GlowApp`, with
+    `LocalPlaybackController` giving it the playing position for tap-to-stamp. Saving calls
+    `SonderLyricsSession.editorChanged()`.
+  - Share: selecting lines opens Metrolist's `LyricsShareDialog` (image card with artwork,
+    colours, story/square layout, or text). The card's logo/name are Sonder's launcher icon and
+    "Sonder" (`Res.drawable.logo`). Small helpers it needs: `LyricsShareSupport.kt` (Dialog,
+    ExpressiveFilterChip), `ui/theme/ColorHsv.kt`, `utils/ShareUrls.kt`, `LazyListScrollbar`,
+    `CarouselScroll` (desktop wheel/arrow scrolling dropped). The palette uses a 4-bit bucket
+    count instead of materialkolor's Celebi quantizer. Images go out via `GlowState.shareImage`
+    (`cache/shared/lyrics.png`, FileProvider).
+  - Playback service (notification/car lyrics), downloads' lyrics tags and Loop mix all fetch
+    through `SonderLyricsRepository` now.
+  Still BitChord: the shared module's old lyrics code under `shared/` remains only because the
+  unused `sharedUi` player references it; nothing in the Android app's lyrics path calls it.
+  Word timing: `LyricsClock` steers its *rate* (±8 %) toward the player instead of easing its
+  position each frame, so ±20 ms position jitter no longer shows as uneven word fill.

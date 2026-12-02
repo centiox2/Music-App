@@ -191,6 +191,9 @@ object InnerTubeXResolver {
     }
 
     private val innerTube = InnerTube(http, logger = logger)
+
+    /** The same InnerTubeX client, for Metrolist's YouTube lyrics and captions sources. */
+    val lyricsInnerTube: InnerTube get() = innerTube
     private val remoteStore = RemotePlayerConfigStore(http, repository, logger)
     private val cipherService = YouTubeCipherService(http, remoteStore, logger)
     private val extractor = InnerTubeExtractor(

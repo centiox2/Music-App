@@ -70,7 +70,12 @@ object SonderLyricsRepository {
         )
     }
 
-    val client: LyricsClient by lazy { LyricsClient(httpClient, lyprio) }
+    /** Metrolist's YouTube lyrics and captions, on the app's own InnerTubeX client. */
+    val youtubeLyricsApi by lazy {
+        com.metrolist.shared.youtube.lyrics.InnerTubeLyricsApi(com.music.bitchord.data.innertube.InnerTubeXResolver.lyricsInnerTube)
+    }
+
+    val client: LyricsClient by lazy { LyricsClient(httpClient, youtubeLyricsApi, lyprio) }
 
     /** Whether this build can ask Lyprio (it needs an address and key at build time). */
     val lyprioAvailable: Boolean get() = lyprio != null
@@ -116,9 +121,37 @@ object SonderLyricsRepository {
 
     fun savedSizeBytes(): Long = dir().listFiles()?.sumOf { it.length() } ?: 0L
 
-    private fun cachedResult(entity: Entity?): LyricsWithProviderModel? =
-        entity?.takeIf { it.provider != NOT_FOUND && it.lyrics.isNotBlank() }
-            ?.let { LyricsWithProviderModel(it.lyrics, it.provider, isUserSelected = it.isUserSelected) }
+    /**
+     * The saved copy, as Metrolist's `cachedLyricsResult` takes it: only from a source still in
+     * the order (a source switched off since isn't reused), unless it was picked by hand.
+     */
+    private fun cachedResult(entity: Entity?, providers: List<LyricsProvider>): LyricsWithProviderModel? =
+        entity?.takeIf {
+            it.provider != NOT_FOUND && it.lyrics.isNotBlank() &&
+                (it.isUserSelected || isLocalLyricsProvider(it.provider) || providerPriority(it.provider, providers) != Int.MAX_VALUE) &&
+                (isLocalLyricsProvider(it.provider) || usableProviderLyrics(LyricsUtils.parseLyrics(it.lyrics)))
+        }?.let { LyricsWithProviderModel(it.lyrics, it.provider, isUserSelected = it.isUserSelected) }
+
+    private val songwriters = object : LinkedHashMap<String, List<String>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<String>>?) = size > 100
+    }
+
+    /** The song's writers, from YouTube Music's credits page (Metrolist's `getSongwriters`). */
+    suspend fun getSongwriters(videoId: String, isOnline: () -> Boolean = { true }): List<String> {
+        synchronized(songwriters) { songwriters[videoId] }?.let { return it }
+        if (!isOnline()) return emptyList()
+        return try {
+            val found = withContext(Dispatchers.IO) {
+                com.metrolist.shared.api.lyrics.YouTubeLyricsProvider.extractSongwriters(youtubeLyricsApi.browse("MPTC$videoId"))
+            }
+            synchronized(songwriters) { songwriters[videoId] = found }
+            found
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
 
     // ---- Lookups ----
 
@@ -195,7 +228,7 @@ object SonderLyricsRepository {
         ) {
             return@withContext null
         }
-        val cachedResult = cachedResult(cached)
+        val cachedResult = cachedResult(cached, providers)
         if (!skipCache && cachedResult != null &&
             (
                 cachedResult.isUserSelected ||
@@ -361,5 +394,66 @@ object SonderLyricsRepository {
         } catch (_: Exception) {
             ProviderFetch(failed = true)
         }
+    }
+
+    /**
+     * A track's lyrics for the parts of the app outside the player (the lock-screen line,
+     * Automix's vocal mask, download tagging): the file's own when it has timed ones, else
+     * Metrolist's lookup, sharing the player's saved copies.
+     */
+    suspend fun linesFor(
+        context: Context,
+        videoId: String,
+        title: String,
+        artist: String,
+        durationMs: Long,
+        album: String?,
+        localUri: String?,
+    ): List<com.metrolist.shared.model.LyricsEntry>? {
+        localUri?.let { com.music.bitchord.data.lyrics.EmbeddedLyrics.rawFor(context, it) }
+            ?.let(::entriesOf)
+            ?.takeIf { lines -> lines.any { it.time > 0L } }
+            ?.let { return it }
+        val query = com.music.bitchord.data.LyricsQuery.of(title, artist, false)
+        val found = runCatching {
+            getLyrics(videoId, query.title, query.artist, durationMs.takeIf { it > 0 }, album)
+        }.getOrNull() ?: return null
+        return entriesOf(found.lyrics)
+    }
+
+    fun entriesOf(raw: String): List<com.metrolist.shared.model.LyricsEntry>? =
+        (LyricsUtils.parseMlxDocument(raw)?.lines ?: LyricsUtils.parseLyrics(raw)).takeIf { lines -> lines.any { it.text.isNotBlank() } }
+
+    /** Line-timed LRC (`[mm:ss.xx]text`), the form every player reads from a file's lyrics field. */
+    fun plainLrc(entries: List<com.metrolist.shared.model.LyricsEntry>): String =
+        entries.filter { !it.isBackground }.joinToString("\n") { e ->
+            if (e.time <= 0L && entries.none { it.time > 0L }) {
+                e.text
+            } else {
+                val t = e.time.coerceAtLeast(0L)
+                "[%02d:%02d.%02d]%s".format(java.util.Locale.ROOT, t / 60_000, (t / 1000) % 60, (t % 1000) / 10, e.text)
+            }
+        }
+
+    // ---- The listener's own lyrics (Metrolist's editor saves here) ----
+
+    private fun draftFile(videoId: String) =
+        File(File(appContext.filesDir, "lyrics_drafts").apply { mkdirs() }, videoId.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".txt")
+
+    /** The editor's unfinished text, kept while it doesn't parse yet. */
+    suspend fun getUserLyricsDraft(videoId: String): String? = withContext(Dispatchers.IO) {
+        draftFile(videoId).takeIf { it.exists() }?.readText()?.takeIf { it.isNotBlank() }
+    }
+
+    /** Saves the listener's lyrics for a song (and the editor's draft, when it has one). */
+    suspend fun saveCustomLyrics(videoId: String, lyricsText: String, draft: String? = null) = withContext(Dispatchers.IO) {
+        com.music.bitchord.data.UserLyrics.save(appContext, videoId, lyricsText)
+        if (draft.isNullOrBlank()) draftFile(videoId).delete() else draftFile(videoId).writeText(draft)
+    }
+
+    /** Back to the sources' lyrics for the song. */
+    suspend fun revertUserLyrics(videoId: String) = withContext(Dispatchers.IO) {
+        com.music.bitchord.data.UserLyrics.remove(appContext, videoId)
+        draftFile(videoId).delete()
     }
 }

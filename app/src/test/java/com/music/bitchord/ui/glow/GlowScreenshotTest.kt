@@ -497,10 +497,10 @@ class GlowScreenshotTest {
 
     @Test
     fun lyricsTranslated() {
-        val app = RuntimeEnvironment.getApplication()
-        com.music.bitchord.ui.glow.lyrics.TranslationPrefs.init(app)
-        com.music.bitchord.ui.glow.lyrics.TranslationPrefs.setShowTranslation(true)
-        com.music.bitchord.data.settings.AppSettings.setTranslationLanguage("en")
+        val settings = com.metrolist.shared.settings.Settings.shared
+        settings.lyricsAiTranslationEnabled = true
+        settings.lyricsShowTranslations = true
+        settings.lyricsAiTargetLanguage = "en"
         try {
             launch(playing = true, positionMs = 62_000L)
             click("Despacito")
@@ -510,7 +510,8 @@ class GlowScreenshotTest {
             settle(12)
             shot("70b-lyrics-translated")
         } finally {
-            com.music.bitchord.ui.glow.lyrics.TranslationPrefs.setShowTranslation(false)
+            settings.lyricsShowTranslations = false
+            settings.lyricsAiTranslationEnabled = false
         }
     }
 

@@ -34,10 +34,6 @@ import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import com.music.bitchord.data.spotify.SpotifyImporter
 import com.music.bitchord.data.spotify.SpotifyLibrary
 import com.music.bitchord.data.spotify.SpotifyTrack
-import com.music.bitchord.data.lyrics.EmbeddedLyrics
-import com.music.bitchord.data.lyrics.LyricLine
-import com.music.bitchord.data.lyrics.LyricsRepository
-import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.innertube.Innertube
 import com.music.bitchord.data.innertube.PlaybackTracker
@@ -98,7 +94,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
-import com.music.bitchord.ui.glow.lyrics.toLyricLines
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -343,11 +338,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val lyricsSession = com.music.bitchord.ui.glow.lyrics.SonderLyricsSession(getApplication(), viewModelScope, ::isOnline)
     val lyricsState: StateFlow<com.music.bitchord.ui.glow.lyrics.SonderLyricsState> = lyricsSession.state
 
-    val lyrics: StateFlow<List<LyricLine>?> = lyricsSession.state
-        .map { state -> state.entries.takeIf { it.isNotEmpty() }?.toLyricLines() }
-        .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
     /** Whether the lookup for the current track has finished, found or not. */
     val lyricsChecked: StateFlow<Boolean> = lyricsSession.state
         .map { it.checked }
@@ -386,8 +376,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun refetchLyrics() = lyricsSession.refetch()
 
     /** Saves the user's edit of the playing track's lyrics and shows it straight away. */
-    fun saveEditedLyrics(text: String) = lyricsSession.saveEdit(text)
-
     /** Drops the user's edit and fetches the lyrics again. */
     fun resetEditedLyrics() = lyricsSession.removeEdit()
 
@@ -3768,11 +3756,6 @@ internal suspend fun <T : Any> retryingOrNull(waitsMs: LongArray, attempt: suspe
 }
 
 /**
- * What one lyrics lookup for the playing track was made under. The order and
- * the syllable preference pick a different answer from the same providers, so
- * a change in either is a new lookup, as switching a source on or off is.
- */
-/**
  * The in-memory listener cache is partitioned by identity.
  *
  * The account id comes first and the profile after it, so an account's entries are
@@ -3785,9 +3768,3 @@ internal fun listenerCacheKey(accountId: String, profileId: String): String = "$
 internal fun listenerCacheKeysOf(keys: Collection<String>, accountId: String): List<String> =
     keys.filter { key -> key.startsWith("$accountId:") }
 
-internal fun lyricsLookupKey(
-    videoId: String,
-    sources: Set<LyricsSource>,
-    order: List<LyricsSource>,
-    prioritizeSyllableSync: Boolean,
-): List<Any> = listOf(videoId, sources, order, prioritizeSyllableSync)

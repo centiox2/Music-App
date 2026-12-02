@@ -25,7 +25,6 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import com.metrolist.shared.api.lyrics.LyricsUtils
-import com.music.bitchord.ui.glow.lyrics.TranslationPrefs
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,7 +69,6 @@ fun LyricsMenuSheet(onDismiss: () -> Unit) {
     val vm = g.vm
     val c = Glow.colors
     val state by vm.lyricsState.collectAsStateWithLifecycle()
-    val translate by TranslationPrefs.showTranslation.collectAsStateWithLifecycle()
     val song = g.player.song ?: return
     val metro = com.metrolist.shared.settings.Settings.shared
     val close: (() -> Unit) -> Unit = { action -> onDismiss(); action() }
@@ -108,7 +106,13 @@ fun LyricsMenuSheet(onDismiss: () -> Unit) {
             QuickTile(Icons.Rounded.Search, "Sources", Modifier.weight(1f)) { close { g.lyricsSearchOpen = true } }
         }
         Spacer(Modifier.height(8.dp))
-        MenuToggleRow(Icons.Rounded.Translate, "Translate", translate) { TranslationPrefs.setShowTranslation(it) }
+        // Metrolist's translation rows: this song's AI translation, then showing translations.
+        if (metro.lyricsAiTranslationEnabled && metro.lyricsAiActivationMode == "Manual") {
+            MenuToggleRow(Icons.Rounded.Translate, "Translate this song", state.manualAiTranslation) { vm.lyricsSession.setManualAiTranslation(it) }
+        }
+        MenuToggleRow(Icons.Rounded.Translate, "Show translations", metro.lyricsShowTranslations) {
+            if (it) com.music.bitchord.ui.glow.lyrics.toggleLyricsTranslations() else metro.lyricsShowTranslations = false
+        }
         MenuToggleRow(Icons.Rounded.Language, "Romanize", metro.lyricsRomanizationEnabled) { metro.lyricsRomanizationEnabled = it }
         if (synced) {
             MenuRow(
@@ -320,61 +324,3 @@ fun LyricsOffsetSheet(onDismiss: () -> Unit) {
 
 private const val OFFSET_LIMIT = 5_000
 
-/**
- * A plain editor over the lyrics as Metrolist prepares them for editing: word stamps kept when
- * the source had them, line stamps otherwise, so a fix to one word doesn't throw the timing away.
- */
-@Composable
-fun LyricsEditor(initial: String, onDismiss: () -> Unit) {
-    val g = LocalGlow.current
-    val vm = g.vm
-    val c = Glow.colors
-    val edited by vm.lyricsEdited.collectAsStateWithLifecycle()
-    var text by remember { mutableStateOf(initial) }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(c.base).statusBarsPadding().navigationBarsPadding().imePadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconTap(Icons.Rounded.Close, "Cancel", onClick = onDismiss)
-                Column(Modifier.weight(1f)) {
-                    Text("Edit lyrics", style = GlowType.titleSmall, color = c.text)
-                    Text(g.player.song?.title.orEmpty(), style = GlowType.secondary, color = c.textSecondary, maxLines = 1)
-                }
-                if (edited) {
-                    IconTap(Icons.Rounded.Restore, "Undo my edit") {
-                        vm.resetEditedLyrics()
-                        g.notify("Your edit was removed")
-                        onDismiss()
-                    }
-                }
-                PillButton("Save", height = 40.dp) {
-                    vm.saveEditedLyrics(text)
-                    g.notify("Lyrics saved for this song")
-                    onDismiss()
-                }
-            }
-            Text(
-                "Keep the [mm:ss.xx] stamps to stay in sync. Without them, the lyrics show as plain text.",
-                style = GlowType.secondary,
-                color = c.textSecondary,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-            )
-            Box(
-                Modifier
-                    .padding(16.dp)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(c.glass)
-                    .padding(14.dp),
-            ) {
-                BasicTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    textStyle = GlowType.bodyRegular.copy(color = c.text, fontFamily = FontFamily.Monospace, fontSize = 14.sp, lineHeight = 21.sp),
-                    cursorBrush = SolidColor(c.text),
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            Spacer(Modifier.height(4.dp))
-        }
-    }
-}

@@ -41,6 +41,7 @@ interface LyricsFetcher {
 
 class LyricsClient(
     httpClient: HttpClient,
+    youtubeLyricsApi: YouTubeLyricsApi,
     private val lyprioLyricsProvider: LyprioLyricsProvider?,
 ) : LyricsFetcher {
     private val betterLyricsProvider = BetterLyricsProvider(httpClient)
@@ -50,9 +51,8 @@ class LyricsClient(
     private val simpMusicProvider = SimpMusicLyricsProvider(httpClient)
     private val kuGouLyricsProvider = KuGouLyricsProvider(httpClient)
     private val paxsenixLyricsProvider = PaxsenixLyricsProvider(httpClient)
-    // YouTube's own lyrics and captions come through Sonder's YouTube Music client.
-    private val youtubeLyricsProvider = SonderYouTubeLyrics
-    private val youtubeSubtitleLyricsProvider = SonderYouTubeLyrics
+    private val youtubeLyricsProvider = YouTubeLyricsProvider(youtubeLyricsApi)
+    private val youtubeSubtitleLyricsProvider = YouTubeSubtitleLyricsProvider(youtubeLyricsApi)
 
     // Lyrics sources fail for many outside reasons; their errors and timeouts are not worth logging.
     override suspend fun getLyrics(
@@ -118,11 +118,11 @@ class LyricsClient(
             }
 
             LyricsProvider.YOUTUBESUBTITLE -> {
-                result("YouTube Subtitle") { videoId?.let { youtubeSubtitleLyricsProvider.captions(it) } }
+                result("YouTube Subtitle") { videoId?.let { youtubeSubtitleLyricsProvider.getLyricsOrNull(it) } }
             }
 
             LyricsProvider.YOUTUBE -> {
-                result("YouTube Music") { videoId?.let { youtubeLyricsProvider.lyrics(it) } }
+                result("YouTube Music") { videoId?.let { youtubeLyricsProvider.getLyrics(it) } }
             }
 
             LyricsProvider.AUTO -> {

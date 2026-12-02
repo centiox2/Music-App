@@ -107,10 +107,8 @@ import com.music.bitchord.data.OfflinePlaylists
 import com.music.bitchord.data.canvas.CanvasRepository
 import com.music.bitchord.data.innertube.InnertubeParser
 import com.music.bitchord.data.YtMusicRepository
-import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
-import com.music.bitchord.data.lyrics.LyricsRepository
-import com.music.bitchord.data.lyrics.LyricsSource
+import com.music.bitchord.ui.glow.lyrics.toLyricLines
 import com.music.bitchord.data.model.NOTIFICATION_ART_PX
 import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.QueueEntryIdentity
@@ -2270,21 +2268,12 @@ class PlaybackService : MediaLibraryService() {
      * [LOOP_MIX_LYRICS_TIMEOUT_MS]: the mask stands in for whatever doesn't come.
      */
     private suspend fun loopMixLyrics(item: MediaItem, durationMs: Long): List<LyricLine>? {
-        if (!AppSettings.syncedLyrics.value) return null
         val song = item.toSong()
         return kotlinx.coroutines.withTimeoutOrNull(LOOP_MIX_LYRICS_TIMEOUT_MS) {
-            // Only timed lines say when a loop is sung; the file's plain words can't.
-            song.localUri?.let { EmbeddedLyrics.forUri(this@PlaybackService, it) }
-                ?.takeIf(EmbeddedLyrics::isSynced)
-                ?: LyricsRepository.lyrics(
-                    videoId = song.videoId,
-                    title = song.title,
-                    artist = song.artist,
-                    durationMs = durationMs,
-                    album = song.albumName,
-                    sources = AppSettings.lyricsSources.value,
-                    order = AppSettings.lyricsSourceOrder.value,
-                )?.lines
+            // Only timed lines say when a loop is sung. Metrolist's lookup, as the player uses.
+            com.metrolist.shared.repository.SonderLyricsRepository.linesFor(
+                this@PlaybackService, song.videoId, song.title, song.artist, durationMs, song.albumName, song.localUri,
+            )?.takeIf { lines -> lines.any { it.time > 0L } }?.toLyricLines()
         }
     }
 
@@ -8235,12 +8224,11 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         scope.launch {
-            lyricsSettingChanges(
-                AppSettings.syncedLyrics,
-                AppSettings.lyricsSources,
-                AppSettings.lyricsSourceOrder,
-                AppSettings.prioritizeSyllableSync,
-            ).collect {
+            // Metrolist's source settings: a change asks again for the playing track's lyrics.
+            androidx.compose.runtime.snapshotFlow {
+                val m = com.metrolist.shared.settings.Settings.shared
+                listOf(m.lyricsProviderOrder, m.lyricsEnabledProviders, m.lyricsYoutubeCaptionsEnabled, m.preferWordSyncedLyrics)
+            }.drop(1).collect {
                 loadLyricsForCurrentTrack()
             }
         }
@@ -8864,34 +8852,15 @@ class PlaybackService : MediaLibraryService() {
             return
         }
 
-        if (!AppSettings.syncedLyrics.value) {
-            serviceLyrics = null
-            stopLyricsTicker()
-            return
-        }
-
         val trackDurationMs = (player?.duration ?: 0L).takeIf { it > 0 } ?: 0L
 
         serviceLyricsJob?.cancel()
         serviceLyricsJob = scope.launch(Dispatchers.IO) {
-            val localUri = currentSong.localUri
-            val embedded = localUri?.let { EmbeddedLyrics.forUri(this@PlaybackService, it) }
-            // The file's plain words don't end the lookup: a source may have
-            // them synced, which is all a lock-screen line can follow.
-            var lines: List<LyricLine>? = embedded?.takeIf(EmbeddedLyrics::isSynced)
-            if (lines == null) {
-                val found = LyricsRepository.lyrics(
-                    videoId = currentSong.videoId,
-                    title = currentSong.title,
-                    artist = currentSong.artist,
-                    durationMs = trackDurationMs,
-                    album = currentSong.albumName,
-                    sources = AppSettings.lyricsSources.value,
-                    order = AppSettings.lyricsSourceOrder.value,
-                    prioritizeSyllableSync = AppSettings.prioritizeSyllableSync.value,
-                )
-                lines = found?.lines?.takeIf(EmbeddedLyrics::isSynced) ?: embedded ?: found?.lines
-            }
+            // Metrolist's lookup, sharing the player's saved copies; only timed lines can follow.
+            val lines = com.metrolist.shared.repository.SonderLyricsRepository.linesFor(
+                this@PlaybackService, currentSong.videoId, currentSong.title, currentSong.artist,
+                trackDurationMs, currentSong.albumName, currentSong.localUri,
+            )?.toLyricLines()
             withContext(Dispatchers.Main) {
                 serviceLyrics = lines
                 if (player?.isPlaying == true) {
@@ -8922,7 +8891,7 @@ class PlaybackService : MediaLibraryService() {
         val currentSong = exoPlayer.currentMediaItem?.toSong() ?: return
         val lines = serviceLyrics
         val pos = crossfade?.loopPositionMs() ?: exoPlayer.currentPosition
-        val subtitleText = if (lines != null && lines.isNotEmpty() && AppSettings.syncedLyrics.value) {
+        val subtitleText = if (lines != null && lines.isNotEmpty()) {
             val idx = lines.indexOfLast { it.timeMs <= pos }
             val currentLine = lines.getOrNull(idx)
             if (currentLine != null && !currentLine.isGap && currentLine.text.isNotBlank()) {
@@ -11043,20 +11012,6 @@ private fun withoutUnreliablePlatformDecoders(selector: MediaCodecSelector) =
  */
 private val ffmpegDecodesAlac by lazy { FfmpegLibrary.supportsFormat(MimeTypes.AUDIO_ALAC) }
 private val ffmpegDecodesAc4 by lazy { FfmpegLibrary.supportsFormat(MimeTypes.AUDIO_AC4) }
-
-/**
- * Every lyric setting the service's lyrics depend on, emitting once per real
- * change. The order and the syllable preference pick a different answer from
- * the same providers, so each of them is a reload as much as the switch is.
- */
-internal fun lyricsSettingChanges(
-    synced: Flow<Boolean>,
-    sources: Flow<Set<LyricsSource>>,
-    order: Flow<List<LyricsSource>>,
-    prioritizeSyllableSync: Flow<Boolean>,
-): Flow<List<Any>> = combine(synced, sources, order, prioritizeSyllableSync) { s, src, o, p ->
-    listOf(s, src, o, p)
-}.distinctUntilChanged()
 
 /** The session wrapper when present, because it routes pause to the active speaker. */
 internal fun sleepPauseTarget(sessionPlayer: Player?, localPlayer: Player?): Player? = sessionPlayer ?: localPlayer
