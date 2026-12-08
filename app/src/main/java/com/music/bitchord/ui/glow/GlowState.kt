@@ -86,6 +86,26 @@ class GlowState(
     var player: PlayerState by mutableStateOf(PlayerState())
 
     private val playheadClock = PlayheadClock()
+    private var traceCheckedAt = 0L
+
+    /**
+     * Per-frame playhead log for measuring lyric timing on a device, off unless turned on with
+     * `adb shell setprop log.tag.SonderPlayhead VERBOSE` (checked once a second). One line a
+     * frame: `t=<ms> reading=<player ms> shown=<lyrics ms> diff=<reading-shown> catch=<0|1> play=<0|1>`.
+     */
+    private fun updatePlayheadTrace() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - traceCheckedAt < 1_000L) return
+        traceCheckedAt = now
+        val on = runCatching { android.util.Log.isLoggable(PLAYHEAD_TAG, android.util.Log.VERBOSE) }.getOrDefault(false)
+        playheadClock.trace = if (!on) null else { t, reading, shown, catching, playing ->
+            android.util.Log.v(
+                PLAYHEAD_TAG,
+                "t=${t / 1_000_000} reading=$reading shown=$shown diff=${reading - shown} " +
+                    "catch=${if (catching) 1 else 0} play=${if (playing) 1 else 0}",
+            )
+        }
+    }
 
     /**
      * The smoothed playing position (see [PlayheadClock]) that the seek bar and the lyrics share.
@@ -97,6 +117,7 @@ class GlowState(
         val raw = (if (com.music.bitchord.playback.cast.CastController.state.value.casting) null
         else com.music.bitchord.playback.LivePosition.positionMs(c?.currentMediaItem?.mediaId))
             ?: c?.currentPosition ?: p.position.positionMs
+        updatePlayheadTrace()
         playheadClock.next(
             raw,
             playing = p.isPlaying && !p.isLoading,
@@ -531,3 +552,5 @@ val LocalSelectionPool = androidx.compose.runtime.compositionLocalOf<List<Song>>
 
 /** Set by a page showing the user's own playlist: selections made there can be removed from it. */
 val LocalSelectionPlaylist = androidx.compose.runtime.compositionLocalOf<String?> { null }
+
+private const val PLAYHEAD_TAG = "SonderPlayhead"

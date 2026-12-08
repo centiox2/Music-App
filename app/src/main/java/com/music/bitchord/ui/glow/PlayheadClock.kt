@@ -36,6 +36,12 @@ class PlayheadClock {
     /** Running fast to close a lasting lag. */
     private var catchingUp = false
 
+    /**
+     * Called once per computed frame with (time ns, player's reading, shown value, catching up,
+     * playing), for measuring on a device; null (the default) costs nothing.
+     */
+    var trace: ((Long, Long, Long, Boolean, Boolean) -> Unit)? = null
+
     /** The last value [next] returned (0 before the first call). */
     val current: Long get() = if (shown == Long.MIN_VALUE) 0L else shown
 
@@ -96,6 +102,7 @@ class PlayheadClock {
         lastNanos = nowNanos
         wasPlaying = playing
         lastSeeks = seeks
+        trace?.invoke(nowNanos, reading, shown, catchingUp, playing)
         return shown
     }
 
