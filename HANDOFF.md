@@ -941,7 +941,8 @@ Performance; Logs. When adding a setting, add it to `TOPICS` so search finds it.
   lyrics-timing screen read (`GlowState.playheadMs()`). It only ever goes back on an announced
   seek (`PlaybackPosition.seeks`); otherwise it steers its rate (±8 %) toward the player, jumps
   forward when >700 ms behind, and waits when ahead. A lag over 120 ms that lasts 250 ms is
-  closed at once (the rate alone took seconds, and the lyrics ran late meanwhile). Tests:
+  closed by running up to 25 % fast until within 25 ms (the gentle rate alone took seconds and
+  left the lyrics late; snapping to the player instead showed as a jump). Tests:
   `PlayheadClockTest`.
   Lint (`:app:lintDevDebug`) has no errors: Media3 files carry a file-level
   `@file:androidx.annotation.OptIn(UnstableApi::class)`, Polish plurals have few/many and Hebrew

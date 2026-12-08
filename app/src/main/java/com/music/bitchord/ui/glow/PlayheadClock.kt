@@ -14,8 +14,10 @@ import kotlin.math.abs
  * This clock runs at the playback speed and steers its *rate*, never its position: a small
  * correction (at most ±[MAX_CORRECTION]) proportional to how far it is from the player closes a
  * gap over about [TIME_CONSTANT_MS] without a visible change of pace. A lag of more than
- * [CATCH_UP_MS] that lasts [CATCH_UP_AFTER_NANOS] is closed at once instead: the rate
- * correction alone took seconds to close one, and the lyrics ran late all that time.
+ * [CATCH_UP_MS] that lasts [CATCH_UP_AFTER_NANOS] is a real one (wobble doesn't last): the clock
+ * then runs up to [CATCH_UP_CORRECTION] fast until it is within [CAUGHT_UP_MS], closing a few
+ * hundred ms in about a second. The gentle rate alone took several seconds and left the lyrics
+ * late; snapping to the player closed it at once but showed as a jump.
  *
  * It only ever moves backwards for a real jump: a seek, a skip or a repeat, which the player
  * announces and the caller passes in as [seeks]. Without one, a reading far behind (the output
@@ -31,6 +33,8 @@ class PlayheadClock {
     private var lastSeeks = Int.MIN_VALUE
     /** When the clock first fell [CATCH_UP_MS] behind the player without catching up since. */
     private var behindSince = Long.MIN_VALUE
+    /** Running fast to close a lasting lag. */
+    private var catchingUp = false
 
     /** The last value [next] returned (0 before the first call). */
     val current: Long get() = if (shown == Long.MIN_VALUE) 0L else shown
@@ -67,14 +71,15 @@ class PlayheadClock {
                 val error = reading - exact
                 if (error <= CATCH_UP_MS) behindSince = Long.MIN_VALUE
                 else if (behindSince == Long.MIN_VALUE) behindSince = nowNanos
+                // Behind for longer than the player's own position wobbles: a real lag (the
+                // output's timing settled after a start or resume, a slow stretch).
+                if (behindSince != Long.MIN_VALUE && nowNanos - behindSince >= CATCH_UP_AFTER_NANOS) catchingUp = true
+                if (error < CAUGHT_UP_MS) catchingUp = false
                 when {
                     error > JUMP_MS -> exact = reading.toDouble()
-                    // Behind for longer than the player's own position steps last: a real lag
-                    // (the output's timing settled after a start or resume, a slow stretch),
-                    // not wobble. Late lyrics show; a small skip forward hardly does.
-                    behindSince != Long.MIN_VALUE && nowNanos - behindSince >= CATCH_UP_AFTER_NANOS -> {
-                        exact = reading.toDouble()
-                        behindSince = Long.MIN_VALUE
+                    catchingUp -> {
+                        val correction = (error / CATCH_UP_TIME_CONSTANT_MS).coerceIn(MAX_CORRECTION, CATCH_UP_CORRECTION)
+                        exact += elapsed * speed * (1.0 + correction)
                     }
                     // Far behind with no seek: the output stalled. Wait for it.
                     error < -JUMP_MS && error > -LOST_MS -> Unit
@@ -96,6 +101,7 @@ class PlayheadClock {
 
     private fun anchor(reading: Long) {
         behindSince = Long.MIN_VALUE
+        catchingUp = false
         exact = reading.toDouble()
         shown = reading
     }
@@ -105,8 +111,13 @@ class PlayheadClock {
         const val JUMP_MS = 700L
         /** Behind the player by more than this ... */
         const val CATCH_UP_MS = 120L
-        /** ... for this long, and the clock catches up at once instead of over seconds. */
+        /** ... for this long, and the clock catches up quickly instead of over seconds. */
         const val CATCH_UP_AFTER_NANOS = 250_000_000L
+        /** The fastest it runs while catching up: smooth, unlike a jump. */
+        const val CATCH_UP_CORRECTION = 0.25
+        const val CATCH_UP_TIME_CONSTANT_MS = 400.0
+        /** Catching up ends this close to the player; the gentle rate takes over. */
+        const val CAUGHT_UP_MS = 25L
         /** Further behind than this, with no seek announced, is treated as a jump back. */
         const val LOST_MS = 3_000L
         /** How quickly a gap closes: 300 ms behind runs ~8 % fast for a while. */

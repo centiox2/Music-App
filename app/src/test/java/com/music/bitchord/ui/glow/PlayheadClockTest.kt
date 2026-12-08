@@ -83,9 +83,20 @@ class PlayheadClockTest {
     fun aLastingLagIsClosedQuickly() {
         // After ~2 s the player's position settles 300 ms further on (output timing after a
         // start): the lyrics must not stay late while the rate slowly closes the gap.
-        val (shown, real) = run(360) { r, i -> (r + if (i >= 240) 300 else 0).toLong() }
-        // 0.5 s after the step the clock is with the player.
+        val (shown, real) = run(480) { r, i -> (r + if (i >= 240) 300 else 0).toLong() }
+        // 2 s after the step the clock is with the player (the gentle rate alone took ~5 s)...
         assertTrue("still ${real + 300 - shown.last()} ms late", kotlin.math.abs(real + 300 - shown.last()) < 30)
-        assertTrue(shown.zipWithNext().all { (a, b) -> b >= a })
+        // ...and got there without a jump: no frame more than 25 % longer than real time.
+        val steps = shown.zipWithNext { a, b -> b - a }.drop(120)
+        assertTrue("a frame leapt ${steps.max()} ms", steps.max() <= 11)
+        assertTrue(steps.min() >= 0)
+    }
+
+    @Test
+    fun jitterAndStepsNeverTriggerACatchUpLeap() {
+        // Bluetooth-like: 40 ms steps plus ±25 ms jitter for 20 s. Never a visible leap.
+        val random = Random(11)
+        val (shown, real) = run(2_400) { r, _ -> ((r / 40).toLong() * 40 + random.nextInt(-25, 26)) }
+        assertEven(shown, real - 20, "bt")
     }
 }
