@@ -940,7 +940,13 @@ Performance; Logs. When adding a setting, add it to `TOPICS` so search finds it.
   Playhead: `ui/glow/PlayheadClock.kt` is the one clock the lyrics, the seek bar and the
   lyrics-timing screen read (`GlowState.playheadMs()`). It only ever goes back on an announced
   seek (`PlaybackPosition.seeks`); otherwise it steers its rate (±8 %) toward the player, jumps
-  forward when >700 ms behind, and waits when ahead. Tests: `PlayheadClockTest`.
+  forward when >700 ms behind, and waits when ahead. A lag over 120 ms that lasts 250 ms is
+  closed at once (the rate alone took seconds, and the lyrics ran late meanwhile). Tests:
+  `PlayheadClockTest`.
+  Lint (`:app:lintDevDebug`) has no errors: Media3 files carry a file-level
+  `@file:androidx.annotation.OptIn(UnstableApi::class)`, Polish plurals have few/many and Hebrew
+  two, word-only plurals in fr/hi/pt/ru are marked `tools:ignore="ImpliedQuantity"`, and the
+  widget's `android:tint` is kept on purpose (RemoteViews can't use `app:tint`).
   Queue pane: "Now playing" card, then upcoming songs in runs by queue tier ("Queued by you",
   "Next from …", "Autoplay") with counts and total length; remove buttons only on TV.
   Downloads: a collection opens from one MediaStore `_ID IN` query, and tracks without saved

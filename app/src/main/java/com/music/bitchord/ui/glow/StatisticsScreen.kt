@@ -254,7 +254,7 @@ private fun ActivityCard(r: StatsReport, modifier: Modifier) {
             Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 DayOfWeek.values().forEach { d ->
                     Box(Modifier.height(22.dp), contentAlignment = Alignment.CenterStart) {
-                        Text(d.getDisplayName(TextStyle.SHORT, Locale.getDefault()), style = GlowType.secondary.copy(fontSize = 10.sp), color = c.textSecondary)
+                        Text(d.getDisplayName(TextStyle.SHORT, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), style = GlowType.secondary.copy(fontSize = 10.sp), color = c.textSecondary)
                     }
                 }
             }
@@ -270,7 +270,7 @@ private fun ActivityCard(r: StatsReport, modifier: Modifier) {
                             val starts = if (w == 0) next.month == monday.month else monday.month != previous.month
                             if (starts) {
                                 Text(
-                                    monday.month.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+                                    monday.month.getDisplayName(TextStyle.SHORT, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]),
                                     style = GlowType.secondary.copy(fontSize = 10.sp),
                                     color = c.textSecondary,
                                     maxLines = 1,

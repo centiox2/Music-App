@@ -1367,14 +1367,7 @@
     <string name="no_audio_version">No audio version found for this video</string>
     <string name="no_video_version">No video version found for this song</string>
     <string name="version_switch_in_party">Everyone in Listen Together hears the same version</string>
-    <string name="diwali_title">BitChord wishes you a Happy Diwali</string>
-    <string name="diwali_subtitle">May this festival of lights fill your home with joy and your days with music.</string>
-    <string name="diwali_cta">Let\'s Celebrate</string>
-    <!-- Still used by Sonder; dropped upstream. -->
-    <string name="legacy_mesh_gradient">Legacy mesh gradient</string>
-    <string name="legacy_mesh_gradient_subtitle">Brings back the drifting colour blobs behind the player from v1.5</string>
 
-    <string name="advanced_options">Advanced &amp; experimental options</string>
     <string name="queue_removed_song">Removed %1$s</string>
     <string name="queue_undo_action">Undo</string>
     <string name="queue_cleared">Queue cleared</string>

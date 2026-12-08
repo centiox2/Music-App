@@ -65,9 +65,9 @@ fun TranslationSettingsScreen() {
     var pickLanguage by remember { mutableStateOf(false) }
     var pickProvider by remember { mutableStateOf(false) }
     val languageLabel = if (s.lyricsAiTargetLanguage == "device" || s.lyricsAiTargetLanguage.isBlank()) {
-        "Phone's language (${Locale.getDefault().displayLanguage})"
+        "Phone's language (${androidx.compose.ui.platform.LocalConfiguration.current.locales[0].displayLanguage})"
     } else {
-        Locale(s.lyricsAiTargetLanguage).getDisplayLanguage(Locale.getDefault())
+        Locale(s.lyricsAiTargetLanguage).getDisplayLanguage(androidx.compose.ui.platform.LocalConfiguration.current.locales[0])
     }
 
     SettingsPage("Lyrics translation") {
@@ -175,7 +175,7 @@ fun TranslationSettingsScreen() {
             LazyColumn(Modifier.heightIn(max = 460.dp)) {
                 if (query.isBlank()) {
                     item {
-                        SettingRow("Phone's language", subtitle = Locale.getDefault().displayLanguage, onClick = {
+                        SettingRow("Phone's language", subtitle = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].displayLanguage, onClick = {
                             s.lyricsAiTargetLanguage = "device"
                             pickLanguage = false
                         }, trailing = { GlowRadio(s.lyricsAiTargetLanguage == "device") })

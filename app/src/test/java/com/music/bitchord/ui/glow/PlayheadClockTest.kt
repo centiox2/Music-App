@@ -78,4 +78,14 @@ class PlayheadClockTest {
         assertEquals(shown, clock.next(shown - 30, false, 0, 1_000_000_000L + 110_000_000L))
         assertEquals(4_000L, clock.next(4_000, false, 1, 1_000_000_000L + 120_000_000L))
     }
+
+    @Test
+    fun aLastingLagIsClosedQuickly() {
+        // After ~2 s the player's position settles 300 ms further on (output timing after a
+        // start): the lyrics must not stay late while the rate slowly closes the gap.
+        val (shown, real) = run(360) { r, i -> (r + if (i >= 240) 300 else 0).toLong() }
+        // 0.5 s after the step the clock is with the player.
+        assertTrue("still ${real + 300 - shown.last()} ms late", kotlin.math.abs(real + 300 - shown.last()) < 30)
+        assertTrue(shown.zipWithNext().all { (a, b) -> b >= a })
+    }
 }

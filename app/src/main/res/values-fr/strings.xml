@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="playback_channel_name">Lecture en cours</string>
     <string name="download_channel_name">Téléchargements</string>
     <string name="download_channel_description">Chansons enregistrées dans votre dossier Musique</string>
@@ -1566,7 +1566,7 @@
     <string name="replay_year_opener_end">dans BitChord</string>
     <string name="replay_year_opener_detail">Revenons sur ce que vous avez écouté.</string>
     <string name="replay_year_minutes_start">Cette année, vous avez écouté pendant</string>
-    <plurals name="replay_year_minutes_word">
+    <plurals tools:ignore="ImpliedQuantity" name="replay_year_minutes_word">
         <item quantity="one">minute</item>
         <item quantity="many">minutes</item>
         <item quantity="other">minutes</item>
@@ -1603,17 +1603,17 @@
     <string name="replay_year_albums">Les albums où vous avez vécu</string>
     <string name="replay_year_months">Votre année, mois par mois</string>
     <string name="replay_year_discovery_start">Cette année, vous avez exploré</string>
-    <plurals name="replay_year_songs_word">
+    <plurals tools:ignore="ImpliedQuantity" name="replay_year_songs_word">
         <item quantity="one">titre</item>
         <item quantity="many">titres</item>
         <item quantity="other">titres</item>
     </plurals>
-    <plurals name="replay_year_artists_word">
+    <plurals tools:ignore="ImpliedQuantity" name="replay_year_artists_word">
         <item quantity="one">artiste</item>
         <item quantity="many">artistes</item>
         <item quantity="other">artistes</item>
     </plurals>
-    <plurals name="replay_year_albums_word">
+    <plurals tools:ignore="ImpliedQuantity" name="replay_year_albums_word">
         <item quantity="one">album</item>
         <item quantity="many">albums</item>
         <item quantity="other">albums</item>

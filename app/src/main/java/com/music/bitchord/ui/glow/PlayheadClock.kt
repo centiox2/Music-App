@@ -13,7 +13,9 @@ import kotlin.math.abs
  *
  * This clock runs at the playback speed and steers its *rate*, never its position: a small
  * correction (at most ±[MAX_CORRECTION]) proportional to how far it is from the player closes a
- * gap over about [TIME_CONSTANT_MS] without a visible change of pace.
+ * gap over about [TIME_CONSTANT_MS] without a visible change of pace. A lag of more than
+ * [CATCH_UP_MS] that lasts [CATCH_UP_AFTER_NANOS] is closed at once instead: the rate
+ * correction alone took seconds to close one, and the lyrics ran late all that time.
  *
  * It only ever moves backwards for a real jump: a seek, a skip or a repeat, which the player
  * announces and the caller passes in as [seeks]. Without one, a reading far behind (the output
@@ -27,6 +29,8 @@ class PlayheadClock {
     private var lastNanos = 0L
     private var wasPlaying = false
     private var lastSeeks = Int.MIN_VALUE
+    /** When the clock first fell [CATCH_UP_MS] behind the player without catching up since. */
+    private var behindSince = Long.MIN_VALUE
 
     /** The last value [next] returned (0 before the first call). */
     val current: Long get() = if (shown == Long.MIN_VALUE) 0L else shown
@@ -61,8 +65,17 @@ class PlayheadClock {
             !wasPlaying -> Unit
             else -> {
                 val error = reading - exact
+                if (error <= CATCH_UP_MS) behindSince = Long.MIN_VALUE
+                else if (behindSince == Long.MIN_VALUE) behindSince = nowNanos
                 when {
                     error > JUMP_MS -> exact = reading.toDouble()
+                    // Behind for longer than the player's own position steps last: a real lag
+                    // (the output's timing settled after a start or resume, a slow stretch),
+                    // not wobble. Late lyrics show; a small skip forward hardly does.
+                    behindSince != Long.MIN_VALUE && nowNanos - behindSince >= CATCH_UP_AFTER_NANOS -> {
+                        exact = reading.toDouble()
+                        behindSince = Long.MIN_VALUE
+                    }
                     // Far behind with no seek: the output stalled. Wait for it.
                     error < -JUMP_MS && error > -LOST_MS -> Unit
                     // Very far behind: an unannounced jump back (a loop wrapping, a restart).
@@ -82,6 +95,7 @@ class PlayheadClock {
     }
 
     private fun anchor(reading: Long) {
+        behindSince = Long.MIN_VALUE
         exact = reading.toDouble()
         shown = reading
     }
@@ -89,6 +103,10 @@ class PlayheadClock {
     private companion object {
         /** Further ahead than this is a jump forward, not drift. */
         const val JUMP_MS = 700L
+        /** Behind the player by more than this ... */
+        const val CATCH_UP_MS = 120L
+        /** ... for this long, and the clock catches up at once instead of over seconds. */
+        const val CATCH_UP_AFTER_NANOS = 250_000_000L
         /** Further behind than this, with no seek announced, is treated as a jump back. */
         const val LOST_MS = 3_000L
         /** How quickly a gap closes: 300 ms behind runs ~8 % fast for a while. */

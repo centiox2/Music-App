@@ -218,10 +218,8 @@ fun rememberSmoothLyricsPositionState(
     enabled: Boolean = true,
 ): LongState {
     val positionFlow = remember(songId) { MutableStateFlow(currentPosition) }
-    positionFlow.value = currentPosition
-    LaunchedEffect(currentPosition) {
-        positionFlow.value = currentPosition
-    }
+    // After each composition, not during it (a write while composing can be thrown away).
+    androidx.compose.runtime.SideEffect { positionFlow.value = currentPosition }
     return rememberSmoothLyricsPositionState(
         positionFlow = positionFlow,
         isPlaying = isPlaying,

@@ -7,6 +7,7 @@
   since a RemoteViews can't size a view from code before Android 12.
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -106,7 +107,8 @@
                     android:contentDescription="@string/widget_play"
                     android:padding="11dp"
                     android:src="@drawable/ic_widget_play"
-                    android:tint="#FF101418" />
+                    android:tint="#FF101418"
+                    tools:ignore="UseAppTint" />
 
                 <ImageView
                     android:id="@+id/widget_next"
