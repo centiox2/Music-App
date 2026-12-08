@@ -85,6 +85,26 @@ class GlowState(
     var controller: MediaController? by mutableStateOf(null)
     var player: PlayerState by mutableStateOf(PlayerState())
 
+    private val playheadClock = PlayheadClock()
+
+    /**
+     * The smoothed playing position (see [PlayheadClock]) that the seek bar and the lyrics share.
+     * Read straight from the service's player when possible; otherwise the controller's estimate.
+     */
+    fun playheadMs(): Long = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
+        val p = player
+        val c = controller
+        val raw = (if (com.music.bitchord.playback.cast.CastController.state.value.casting) null
+        else com.music.bitchord.playback.LivePosition.positionMs(c?.currentMediaItem?.mediaId))
+            ?: c?.currentPosition ?: p.position.positionMs
+        playheadClock.next(
+            raw,
+            playing = p.isPlaying && !p.isLoading,
+            seeks = p.position.seeks,
+            speed = com.music.bitchord.data.settings.AppSettings.playbackSpeed.value,
+        )
+    }
+
     var tab by mutableStateOf(0)
 
     /** Tablet-wide window: a side rail instead of bottom tabs, two-column player. */

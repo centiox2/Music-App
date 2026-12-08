@@ -107,8 +107,6 @@ import com.music.bitchord.data.OfflinePlaylists
 import com.music.bitchord.data.canvas.CanvasRepository
 import com.music.bitchord.data.innertube.InnertubeParser
 import com.music.bitchord.data.YtMusicRepository
-import com.music.bitchord.data.lyrics.LyricLine
-import com.music.bitchord.ui.glow.lyrics.toLyricLines
 import com.music.bitchord.data.model.NOTIFICATION_ART_PX
 import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.QueueEntryIdentity
@@ -974,7 +972,7 @@ class PlaybackService : MediaLibraryService() {
     private val sessionSongHistory = mutableListOf<Song>()
 
     private var serviceLyricsJob: Job? = null
-    private var serviceLyrics: List<LyricLine>? = null
+    private var serviceLyrics: List<com.metrolist.shared.model.LyricsEntry>? = null
     private var lastPublishedSubtitle: String? = null
     private var lyricsTickerJob: Job? = null
 
@@ -2267,13 +2265,13 @@ class PlaybackService : MediaLibraryService() {
      * Only with synced lyrics switched on, and never for longer than
      * [LOOP_MIX_LYRICS_TIMEOUT_MS]: the mask stands in for whatever doesn't come.
      */
-    private suspend fun loopMixLyrics(item: MediaItem, durationMs: Long): List<LyricLine>? {
+    private suspend fun loopMixLyrics(item: MediaItem, durationMs: Long): List<com.metrolist.shared.model.LyricsEntry>? {
         val song = item.toSong()
         return kotlinx.coroutines.withTimeoutOrNull(LOOP_MIX_LYRICS_TIMEOUT_MS) {
             // Only timed lines say when a loop is sung. Metrolist's lookup, as the player uses.
             com.metrolist.shared.repository.SonderLyricsRepository.linesFor(
                 this@PlaybackService, song.videoId, song.title, song.artist, durationMs, song.albumName, song.localUri,
-            )?.takeIf { lines -> lines.any { it.time > 0L } }?.toLyricLines()
+            )?.takeIf { lines -> lines.any { it.time > 0L } }
         }
     }
 
@@ -8860,7 +8858,7 @@ class PlaybackService : MediaLibraryService() {
             val lines = com.metrolist.shared.repository.SonderLyricsRepository.linesFor(
                 this@PlaybackService, currentSong.videoId, currentSong.title, currentSong.artist,
                 trackDurationMs, currentSong.albumName, currentSong.localUri,
-            )?.toLyricLines()
+            )?.filterNot { it.isBackground }
             withContext(Dispatchers.Main) {
                 serviceLyrics = lines
                 if (player?.isPlaying == true) {
@@ -8892,9 +8890,9 @@ class PlaybackService : MediaLibraryService() {
         val lines = serviceLyrics
         val pos = crossfade?.loopPositionMs() ?: exoPlayer.currentPosition
         val subtitleText = if (lines != null && lines.isNotEmpty()) {
-            val idx = lines.indexOfLast { it.timeMs <= pos }
+            val idx = lines.indexOfLast { it.time <= pos }
             val currentLine = lines.getOrNull(idx)
-            if (currentLine != null && !currentLine.isGap && currentLine.text.isNotBlank()) {
+            if (currentLine != null && currentLine.text.isNotBlank()) {
                 "♪ ${currentLine.text}"
             } else {
                 currentSong.artist

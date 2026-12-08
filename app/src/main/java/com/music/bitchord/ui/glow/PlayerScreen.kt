@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import com.music.bitchord.playback.contextEntryKey
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Close
@@ -121,7 +122,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import coil3.compose.AsyncImage
-import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
@@ -755,6 +755,26 @@ private fun TitleRow(song: Song, large: Boolean, lyricsMenuFromMore: Boolean = t
     }
 }
 
+/**
+ * The shared playhead as state: a new value every frame while playing, and on every reported
+ * position while paused (so a seek still moves the bar).
+ */
+@Composable
+private fun rememberPlayhead(): androidx.compose.runtime.MutableLongState {
+    val g = LocalGlow.current
+    val state = remember { androidx.compose.runtime.mutableLongStateOf(g.playheadMs()) }
+    val playing = g.player.isPlaying && !g.player.isLoading
+    LaunchedEffect(playing) {
+        if (playing) {
+            while (true) androidx.compose.runtime.withFrameNanos { state.longValue = g.playheadMs() }
+        } else {
+            androidx.compose.runtime.snapshotFlow { g.player.position.positionMs to g.player.position.seeks }
+                .collect { state.longValue = g.playheadMs() }
+        }
+    }
+    return state
+}
+
 @Composable
 private fun SeekBar() {
     val g = LocalGlow.current
@@ -762,8 +782,11 @@ private fun SeekBar() {
     val player = g.player
     val duration = player.durationMs.coerceAtLeast(0L)
     var dragging by remember { mutableStateOf<Float?>(null) }
-    val position = player.position.positionMs
-    val fraction = dragging ?: if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+    // Moves every frame while playing; read only where it is drawn, so the bar doesn't recompose.
+    val playhead = rememberPlayhead()
+    val fractionNow = { dragging ?: if (duration > 0) (playhead.longValue.toFloat() / duration).coerceIn(0f, 1f) else 0f }
+    val seconds by remember { derivedStateOf { playhead.longValue / 1_000L } }
+    val position = seconds * 1_000L
     val density = LocalDensity.current
     Column {
         BoxWithConstraints(
@@ -795,11 +818,19 @@ private fun SeekBar() {
         ) {
             val width = maxWidth
             Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(c.glassStrong))
-            Box(Modifier.fillMaxWidth(fraction).height(4.dp).clip(CircleShape).background(c.text))
+            Box(
+                Modifier.fillMaxWidth().height(4.dp).drawBehind {
+                    drawRoundRect(
+                        c.text,
+                        size = size.copy(width = size.width * fractionNow()),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2),
+                    )
+                },
+            )
             val thumb = if (dragging != null) 18.dp else 14.dp
             Box(
                 Modifier
-                    .offset { IntOffset(with(density) { ((width - thumb) * fraction).roundToPx() }, 0) }
+                    .offset { IntOffset(with(density) { ((width - thumb) * fractionNow()).roundToPx() }, 0) }
                     .size(thumb)
                     .clip(CircleShape)
                     .background(c.text),
@@ -933,7 +964,6 @@ private fun LyricsPane(modifier: Modifier) {
         }
     }
     val entries = state.entries
-    val lyricsClock = remember(trackId) { com.music.bitchord.ui.glow.lyrics.LyricsClock() }
     val playbackSpeed by AppSettings.playbackSpeed.collectAsStateWithLifecycle()
     val positionFlow = remember { kotlinx.coroutines.flow.MutableStateFlow(player.position.positionMs) }
     LaunchedEffect(positionFlow) {
@@ -973,12 +1003,8 @@ private fun LyricsPane(modifier: Modifier) {
                     ?.takeUnless { it == com.music.bitchord.ui.glow.lyrics.SonderLyricsSession.LOCAL_FILE },
                 lyricsMeta = state.document?.meta,
                 // The player's own position, through the smoothing clock (see LyricsClock).
-                positionReader = {
-                    val controller = g.controller
-                    val raw = (if (com.music.bitchord.playback.cast.CastController.state.value.casting) null else com.music.bitchord.playback.LivePosition.positionMs(controller?.currentMediaItem?.mediaId))
-                        ?: controller?.currentPosition ?: player.position.positionMs
-                    lyricsClock.next(raw, player.isPlaying && !player.isLoading, speed = com.music.bitchord.data.settings.AppSettings.playbackSpeed.value)
-                },
+                // The shared smoothed playhead (PlayheadClock), the same one the seek bar shows.
+                positionReader = { g.playheadMs() },
                 // A flow the view reads while drawing, as Metrolist feeds it. Passing the position
                 // as a plain value rebuilt the whole lyrics view on every position update (twice a
                 // second), which showed as a stutter in the word animation.

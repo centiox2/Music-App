@@ -14,8 +14,6 @@ import com.metrolist.shared.repository.LyricsProviderSearch
 import com.metrolist.shared.repository.SonderLyricsRepository
 import com.metrolist.shared.repository.USER_LYRICS_PROVIDER
 import com.metrolist.shared.settings.Settings
-import com.music.bitchord.data.lyrics.LyricLine
-import com.music.bitchord.data.lyrics.LyricWord
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -289,24 +287,4 @@ class SonderLyricsSession(
         /** The lyrics written into a downloaded song's own file. */
         const val LOCAL_FILE = "Local"
     }
-}
-
-/**
- * Metrolist's lines as Sonder's older model, for the parts that still read it: translation,
- * the share card and the lyrics editor.
- */
-fun List<LyricsEntry>.toLyricLines(): List<LyricLine> {
-    val out = mutableListOf<LyricLine>()
-    for (e in this) {
-        val words = e.words.orEmpty().filter { !it.isLineTimed }.map {
-            LyricWord((it.startTime * 1000).toLong(), (it.endTime * 1000).toLong(), it.text)
-        }
-        val line = LyricLine(timeMs = e.time, text = e.text, words = words)
-        if (e.isBackground && out.isNotEmpty() && out.last().background == null) {
-            out[out.lastIndex] = out.last().copy(background = line)
-        } else if (!e.isBackground) {
-            out += line
-        }
-    }
-    return out
 }

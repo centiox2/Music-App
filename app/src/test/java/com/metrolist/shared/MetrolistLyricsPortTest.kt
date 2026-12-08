@@ -6,7 +6,6 @@ import com.metrolist.shared.model.LyricsProvider
 import com.metrolist.shared.model.LyricsTimingKind
 import com.metrolist.shared.repository.SonderLyricsRepository
 import com.metrolist.shared.settings.Settings
-import com.music.bitchord.ui.glow.lyrics.toLyricLines
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -36,14 +35,6 @@ class MetrolistLyricsPortTest {
         assertEquals(1000L, hello.time)
         assertEquals(listOf("Hello", "there"), hello.words!!.map { it.text.trim() })
         assertEquals(1.5, hello.words!![1].startTime, 0.001)
-    }
-
-    @Test
-    fun metrolistLinesMapBackToSondersModel() {
-        val lines = LyricsUtils.parseLyrics(richSync).toLyricLines()
-        val main = lines.filter { it.text.isNotBlank() }
-        assertEquals(listOf("Hello there", "Second line"), main.map { it.text.trim() })
-        assertEquals(1500L, main[0].words[1].startMs)
     }
 
     @Test

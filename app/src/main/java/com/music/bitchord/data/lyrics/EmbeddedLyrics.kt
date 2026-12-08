@@ -466,3 +466,9 @@ object EmbeddedLyrics {
     private val ID_TAGNAME = byteArrayOf(0x45, 0xA3.toByte())
     private val ID_TAGSTRING = byteArrayOf(0x44, 0x87.toByte())
 }
+
+/**
+ * The tag Sonder writes word-by-word lyrics into, beside the standard lyrics tag. The name is
+ * BitChord's, kept so files downloaded before stay readable.
+ */
+const val WORD_LYRICS_FIELD = "BITCHORD_LYRICS"

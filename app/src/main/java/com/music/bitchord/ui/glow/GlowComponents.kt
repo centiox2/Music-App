@@ -94,7 +94,6 @@ import com.music.bitchord.data.model.Song
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import com.music.bitchord.data.model.artworkAt
-import com.music.bitchord.ui.player.rememberArtworkColors
 
 /** Plain clickable without the ripple, matching the design's flat taps. */
 @Composable

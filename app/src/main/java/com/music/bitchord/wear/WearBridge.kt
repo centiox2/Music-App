@@ -38,7 +38,7 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.ACTION_TOGGLE_FAVORITE
 import com.music.bitchord.playback.ACTION_TOGGLE_SHUFFLE
 import com.music.bitchord.playback.PlaybackService
-import com.music.bitchord.ui.player.artworkMeshColors
+import com.music.bitchord.ui.graphics.artworkMeshColors
 import com.music.bitchord.widget.MediaWidgetSnapshot
 import android.net.Uri
 import androidx.media3.common.C

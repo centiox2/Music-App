@@ -42,7 +42,6 @@ import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
-import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.ui.graphics.forPixelAccess
 import com.music.bitchord.ui.graphics.toImageBitmap
 import kotlinx.coroutines.delay
@@ -100,15 +99,11 @@ fun LiquidArtwork(
         }
         if (url == null) return@LaunchedEffect
         val image = LiquidCovers.get(url) ?: run {
-            // The cover at 256px, as Metrolist's image loader asks for it (ArtworkSizingInterceptor's
-            // smallest bucket). A song's address is usually its 120px list thumbnail, and the
-            // liquid built from that upscaled picture came out blotchy next to Metrolist's.
-            val sized = url.artworkAt(LIQUID_SOURCE_PX) ?: url
-            val request = glowImageRequest(context, sized) { size(200); forPixelAccess() }
-            val loader = SingletonImageLoader.get(context)
-            ((loader.execute(request) as? SuccessResult)
-                ?: (loader.execute(glowImageRequest(context, url) { size(200); forPixelAccess() }) as? SuccessResult))
-                ?.image?.toImageBitmap()
+            // The cover as listed (usually the small list thumbnail, often already in memory), so
+            // the background starts at once. Fetching the 256px rendition first looked a little
+            // finer but made the background wait on a second download for every new song.
+            val request = glowImageRequest(context, url) { size(200); forPixelAccess() }
+            (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toImageBitmap()
                 ?.also { LiquidCovers.put(url, it) }
         } ?: return@LaunchedEffect
         if (image === current) return@LaunchedEffect
@@ -309,6 +304,3 @@ internal object LiquidCovers {
 
 /** How fast the liquid background drifts, relative to the original (1 = original speed). */
 private const val MOTION_SPEED = 0.5f
-
-/** The size the liquid background's cover is fetched at (Metrolist's 256px artwork bucket). */
-private const val LIQUID_SOURCE_PX = 256
