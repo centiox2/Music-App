@@ -26,8 +26,7 @@ a phone (or emulator) attached over `adb`. The goal is to measure whether synced
 Either the APK the user provides, or the latest CI build:
 
 - Phone (arm64): https://github.com/centiox2/Music-App/releases/download/phone-latest/Sonder-Phone.apk
-  (check the release notes say `@ b00e91a` or later — the trace logging below needs the commit
-  after `b00e91ae`), or
+  (check its release notes say `@ 4a7119e` or later — the trace logging below starts there), or
 - Build locally: `./gradlew :app:assembleDevDebug` → `app/build/outputs/apk/dev/debug/`.
 
 ```bash
