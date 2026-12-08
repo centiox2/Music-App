@@ -66,7 +66,7 @@ class GlowScreenshotTest {
 
     private var lastPlayer: PlayerState? = null
 
-    private fun launch(playing: Boolean = false, light: Boolean = false, positionMs: Long = 0L, route: Route? = null, paused: Boolean = false, durationMs: Long = 282_000L) {
+    private fun launch(playing: Boolean = false, light: Boolean = false, positionMs: Long = 0L, route: Route? = null, paused: Boolean = false, durationMs: Long = 282_000L, queue: List<Song> = listOf(song), queueIndex: Int = 0) {
         assumeTrue("Set GLOW_SHOTS to render screenshots", System.getenv("GLOW_SHOTS") != null)
         val app = RuntimeEnvironment.getApplication()
         // Robolectric has no native ImageDecoder, so covers never decoded; BitmapFactory does.
@@ -83,7 +83,7 @@ class GlowScreenshotTest {
         GlowPrefs.init(app)
         GlowPrefs.setNotificationsAsked()
         val player = if (playing) {
-            PlayerState(song = song, isPlaying = !paused, durationMs = durationMs, queue = listOf(song), queueIndex = 0)
+            PlayerState(song = queue[queueIndex], isPlaying = !paused, durationMs = durationMs, queue = queue, queueIndex = queueIndex)
                 .also { it.position.report(positionMs); lastPlayer = it }
         } else {
             null
@@ -139,6 +139,23 @@ class GlowScreenshotTest {
         click("Lyrics")
         settle(10)
         shot("03-lyrics")
+    }
+
+    @Test
+    fun queueFull() {
+        val titles = listOf("Shape of You" to "Ed Sheeran", "Despacito" to "Luis Fonsi", "Blinding Lights" to "The Weeknd",
+            "Levitating" to "Dua Lipa", "Bad Guy" to "Billie Eilish", "Stay" to "The Kid LAROI, Justin Bieber",
+            "Heat Waves" to "Glass Animals", "As It Was" to "Harry Styles", "Peaches" to "Justin Bieber")
+        val tiers = listOf(com.music.bitchord.data.model.QueueTier.CONTEXT, com.music.bitchord.data.model.QueueTier.CONTEXT,
+            com.music.bitchord.data.model.QueueTier.USER_QUEUE, com.music.bitchord.data.model.QueueTier.USER_QUEUE,
+            com.music.bitchord.data.model.QueueTier.CONTEXT, com.music.bitchord.data.model.QueueTier.CONTEXT,
+            com.music.bitchord.data.model.QueueTier.AUTOPLAY, com.music.bitchord.data.model.QueueTier.AUTOPLAY, com.music.bitchord.data.model.QueueTier.AUTOPLAY)
+        val q = titles.mapIndexed { i, (t, a) -> song.copy(videoId = "id$i", title = t, artist = a, queueEntryId = "e$i", durationText = "3:2$i", queueTier = tiers[i]) }
+        launch(playing = true, queue = q, queueIndex = 1)
+        click("Despacito")
+        click("Up next")
+        settle(8)
+        shot("05-queue")
     }
 
     /** Frame by frame through a pane switch and back, to catch what happens mid-transition. */

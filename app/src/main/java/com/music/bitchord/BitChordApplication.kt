@@ -370,6 +370,8 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             // Coil's own transport never sees Http.client's interceptor, so
             // the header is attached per request instead. See WebDavCoilAuth.
             .components {
+                // A downloaded song's cover from its saved copy, at any size, online or not.
+                add(com.music.bitchord.data.DownloadedArtwork())
                 add(WebDavCoilAuth())
                 // A larger YouTube cover than the video has 404s; this
                 // falls back to the size every video has. See the class.

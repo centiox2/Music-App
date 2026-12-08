@@ -1,5 +1,12 @@
 package com.music.bitchord.ui.glow
 
+import com.music.bitchord.data.model.durationMillis
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.ExitTransition
@@ -763,7 +770,9 @@ private fun TitleRow(song: Song, large: Boolean, lyricsMenuFromMore: Boolean = t
 private fun rememberPlayhead(): androidx.compose.runtime.MutableLongState {
     val g = LocalGlow.current
     val state = remember { androidx.compose.runtime.mutableLongStateOf(g.playheadMs()) }
-    val playing = g.player.isPlaying && !g.player.isLoading
+    // Frame by frame only with a real player behind it (screenshot tests hand in a fixed state,
+    // and a loop that never ends would keep Compose from ever going idle there).
+    val playing = g.player.isPlaying && !g.player.isLoading && g.controller != null
     LaunchedEffect(playing) {
         if (playing) {
             while (true) androidx.compose.runtime.withFrameNanos { state.longValue = g.playheadMs() }
@@ -1089,94 +1098,126 @@ private fun QueuePane(modifier: Modifier) {
         if (!handScrolled) listState.scrollToItem(before)
     }
 
+    val sourceTitle = context?.request?.source?.title ?: current?.radioName ?: current?.playbackSource
+    val isTv = com.music.bitchord.data.PerformanceProfile.isTv
     Column(modifier.fillMaxWidth()) {
-        Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Playing from", style = GlowType.secondary, color = c.textSecondary)
-                GlowText(current?.radioName ?: current?.playbackSource ?: "Your queue", GlowType.titleSmall, maxLines = 1)
+                GlowText(sourceTitle ?: "Your queue", GlowType.titleSmall, maxLines = 1)
             }
-            Text("Autoplay", style = GlowType.bodyRegular, color = c.textSecondary)
-            Spacer(Modifier.width(10.dp))
-            GlowSwitch(autoplay, { g.controller?.toggleAutoplay() })
+            Spacer(Modifier.width(12.dp))
+            AutoplayPill(autoplay) { g.controller?.toggleAutoplay() }
         }
-        LazyColumn(Modifier.weight(1f), state = listState) {
+        LazyColumn(
+            Modifier.weight(1f).fadingEdges(top = 12.dp, bottom = 28.dp),
+            state = listState,
+            contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+        ) {
             if (earlierInContext.isNotEmpty() || history.isNotEmpty()) {
-                item(key = "h-earlier") { QueueHeader("Earlier") }
+                item(key = "h-earlier") { QueueHeader("Earlier", count = earlierInContext.size + history.size) }
                 items(earlierInContext, key = { "ec" + it.index + it.value.videoId }) { (i, song) ->
                     QueueRow(song, dimmed = true, onClick = { playAt(i) })
                 }
                 items(history, key = { "h" + it.index + (it.value.queueEntryId ?: it.value.videoId) }) { entry ->
-                    QueueRow(entry.value, dimmed = true, onClick = { g.actions.skipToQueueIndex(entry.index) }, onRemove = { g.actions.removeQueueItem(entry.index) })
+                    QueueRow(entry.value, dimmed = true, onClick = { g.actions.skipToQueueIndex(entry.index) }, onRemove = { g.actions.removeQueueItem(entry.index) }, showRemove = isTv)
                 }
             }
             if (current != null) {
                 item(key = "now") {
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(14.dp)).background(c.glass).padding(10.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(c.glass)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Cover(current.thumbnailUrl, size = 48.dp)
-                        Spacer(Modifier.width(12.dp))
+                        Cover(current.thumbnailUrl, size = 52.dp, shape = RoundedCornerShape(10.dp))
+                        Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
+                            Text("Now playing", style = GlowType.secondary.copy(fontSize = 12.sp), color = c.textSecondary, maxLines = 1)
                             GlowText(current.title, GlowType.body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
                             GlowText(current.artist, GlowType.secondary, color = c.textSecondary, maxLines = 1)
                         }
-                        PlayingBars(Modifier.padding(end = 8.dp), playing = player.isPlaying)
+                        PlayingBars(Modifier.padding(start = 8.dp, end = 6.dp), playing = player.isPlaying)
                     }
                 }
             }
-            if (upcoming.isNotEmpty()) item(key = "h-next") { QueueHeader("Up next") }
-            itemsIndexed(upcoming, key = { _, s -> "u" + (s.value.queueEntryId ?: s.value.videoId) + s.index }) { _, entry ->
+            // Up next, in the groups the player plays them in: what you queued, the rest of what
+            // you're playing, then Autoplay's picks.
+            var lastTier: com.music.bitchord.data.model.QueueTier? = null
+            upcoming.forEach { entry ->
                 val song = entry.value
-                val isDragging = draggingIndex == entry.index
-                Box(
-                    Modifier.graphicsLayer {
-                        translationY = if (isDragging) dragOffset else 0f
-                        shadowElevation = if (isDragging) 12f else 0f
-                    },
-                ) {
-                    QueueRow(
-                        song,
-                        subtitle = song.artist + if (song.fromAutoplay) " · Autoplay" else "",
-                        onClick = { g.actions.skipToQueueIndex(entry.index) },
-                        onRemove = { g.actions.removeQueueItem(entry.index) },
-                        handle = {
-                            Box(
-                                Modifier
-                                    .size(40.dp)
-                                    // Remote: focus the handle, then up/down move the song within Up next.
-                                    .dpadAdjust(
-                                        vertical = true,
-                                        onDecrease = { if (entry.index < queue.lastIndex) g.actions.moveQueueItem(entry.index, entry.index + 1) },
-                                        onIncrease = { if (entry.index > currentIndex + 1) g.actions.moveQueueItem(entry.index, entry.index - 1) },
-                                    )
-                                    .pointerInput(entry.index) {
-                                        detectDragGestures(
-                                            onDragStart = { draggingIndex = entry.index; dragOffset = 0f },
-                                            onDragEnd = {
-                                                val from = entry.index
-                                                val to = (from + (dragOffset / rowHeightPx).roundToInt()).coerceIn(currentIndex + 1, queue.lastIndex)
-                                                if (to != from) g.actions.moveQueueItem(from, to)
-                                                draggingIndex = null
-                                                dragOffset = 0f
-                                            },
-                                            onDragCancel = { draggingIndex = null; dragOffset = 0f },
-                                        ) { change, amount ->
-                                            change.consume()
-                                            dragOffset += amount.y
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) { Icon(Icons.Rounded.DragHandle, "Drag to reorder", tint = c.textSecondary, modifier = Modifier.size(22.dp)) }
-                        },
-                    )
+                val tier = song.queueTier
+                if (tier != lastTier) {
+                    val group = upcoming.filter { it.value.queueTier == tier }.map { it.value }
+                    val title = when (tier) {
+                        com.music.bitchord.data.model.QueueTier.USER_QUEUE -> "Queued by you"
+                        com.music.bitchord.data.model.QueueTier.AUTOPLAY -> "Autoplay"
+                        else -> sourceTitle?.let { "Next from $it" } ?: "Next"
+                    }
+                    item(key = "h-u-${entry.index}") { QueueHeader(title, count = group.size, totalMs = group.sumOf { it.durationMillis() }) }
+                    lastTier = tier
+                }
+                item(key = "u" + (song.queueEntryId ?: song.videoId) + entry.index) {
+                    val isDragging = draggingIndex == entry.index
+                    Box(
+                        Modifier
+                            .zIndex(if (isDragging) 1f else 0f)
+                            .graphicsLayer {
+                                translationY = if (isDragging) dragOffset else 0f
+                                scaleX = if (isDragging) 1.02f else 1f
+                                scaleY = if (isDragging) 1.02f else 1f
+                            }
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isDragging) c.glassStrong else Color.Transparent),
+                    ) {
+                        QueueRow(
+                            song,
+                            onClick = { g.actions.skipToQueueIndex(entry.index) },
+                            onRemove = { g.actions.removeQueueItem(entry.index) },
+                            showRemove = isTv,
+                            handle = {
+                                Box(
+                                    Modifier
+                                        .size(44.dp)
+                                        // Remote: focus the handle, then up/down move the song within Up next.
+                                        .dpadAdjust(
+                                            vertical = true,
+                                            onDecrease = { if (entry.index < queue.lastIndex) g.actions.moveQueueItem(entry.index, entry.index + 1) },
+                                            onIncrease = { if (entry.index > currentIndex + 1) g.actions.moveQueueItem(entry.index, entry.index - 1) },
+                                        )
+                                        .pointerInput(entry.index) {
+                                            detectDragGestures(
+                                                onDragStart = { draggingIndex = entry.index; dragOffset = 0f },
+                                                onDragEnd = {
+                                                    val from = entry.index
+                                                    val to = (from + (dragOffset / rowHeightPx).roundToInt()).coerceIn(currentIndex + 1, queue.lastIndex)
+                                                    if (to != from) g.actions.moveQueueItem(from, to)
+                                                    draggingIndex = null
+                                                    dragOffset = 0f
+                                                },
+                                                onDragCancel = { draggingIndex = null; dragOffset = 0f },
+                                            ) { change, amount ->
+                                                change.consume()
+                                                dragOffset += amount.y
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) { Icon(Icons.Rounded.DragHandle, "Drag to reorder", tint = c.textTertiary, modifier = Modifier.size(20.dp)) }
+                            },
+                        )
+                    }
                 }
             }
             if (restOfContext.isNotEmpty()) {
                 item(key = "h-rest") {
                     QueueHeader(
-                        if (shuffle) "Rest of ${context?.request?.source?.title ?: "the playlist"} · plays in random order"
-                        else "Later in ${context?.request?.source?.title ?: "the playlist"}",
+                        if (shuffle) "Rest of ${sourceTitle ?: "the playlist"} · shuffled"
+                        else "Later in ${sourceTitle ?: "the playlist"}",
+                        count = restOfContext.size,
                     )
                 }
                 items(restOfContext, key = { "rc" + it.index + it.value.videoId }) { (i, song) ->
@@ -1184,31 +1225,91 @@ private fun QueuePane(modifier: Modifier) {
                 }
             }
             if (upcoming.isEmpty() && restOfContext.isEmpty()) {
-                item {
-                    Text(
-                        if (autoplay) "Autoplay will add similar songs." else "Nothing else is queued.",
-                        style = GlowType.secondary,
-                        color = c.textSecondary,
-                        modifier = Modifier.padding(vertical = 20.dp),
-                    )
+                item(key = "empty") {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = c.textTertiary, modifier = Modifier.size(32.dp))
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            if (autoplay) "Autoplay will add similar songs when this one ends." else "Nothing else is queued.",
+                            style = GlowType.secondary,
+                            color = c.textSecondary,
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+/** Autoplay on/off as a pill: filled when on. */
 @Composable
-private fun QueueHeader(text: String) {
-    Text(
-        text,
-        style = GlowType.label.copy(fontSize = 13.sp),
-        color = Glow.colors.textSecondary,
-        maxLines = 1,
-        modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
-    )
+private fun AutoplayPill(on: Boolean, onClick: () -> Unit) {
+    val c = Glow.colors
+    val bg by androidx.compose.animation.animateColorAsState(if (on) c.primary else c.glass, label = "autoplayBg")
+    val fg by androidx.compose.animation.animateColorAsState(if (on) c.onPrimary else c.textSecondary, label = "autoplayFg")
+    Row(
+        Modifier
+            .height(36.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .clickable(onClick = onClick)
+            .semantics { stateDescription = if (on) "On" else "Off" }
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.AllInclusive, null, tint = fg, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("Autoplay", style = GlowType.label, color = fg, maxLines = 1)
+    }
 }
 
-/** One queue row; swipe it away (or tap ✕) to take it out of the queue. */
+/** Fades a scrolling list out at its edges instead of cutting rows in half. */
+private fun Modifier.fadingEdges(top: Dp, bottom: Dp): Modifier =
+    graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val t = top.toPx()
+            val b = bottom.toPx()
+            drawRect(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    (t / size.height) to Color.Black,
+                    (1f - b / size.height) to Color.Black,
+                    1f to Color.Transparent,
+                ),
+                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+            )
+        }
+
+@Composable
+private fun QueueHeader(text: String, count: Int = 0, totalMs: Long = 0L) {
+    val c = Glow.colors
+    Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
+        Text(
+            text,
+            style = GlowType.body.copy(fontWeight = FontWeight.SemiBold),
+            color = c.text,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        val detail = buildList {
+            if (count > 0) add(if (count == 1) "1 song" else "$count songs")
+            if (totalMs >= 60_000L) add(formatQueueLength(totalMs))
+        }.joinToString(" · ")
+        if (detail.isNotEmpty()) {
+            Spacer(Modifier.width(8.dp))
+            Text(detail, style = GlowType.secondary.copy(fontSize = 12.sp), color = c.textTertiary, maxLines = 1)
+        }
+    }
+}
+
+private fun formatQueueLength(ms: Long): String {
+    val minutes = ms / 60_000L
+    return if (minutes >= 60) "${minutes / 60} h ${minutes % 60} min" else "$minutes min"
+}
+
+/** One queue row; swipe it away to take it out of the queue (a ✕ on TV, which can't swipe). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QueueRow(
@@ -1217,6 +1318,7 @@ private fun QueueRow(
     dimmed: Boolean = false,
     onClick: () -> Unit,
     onRemove: (() -> Unit)? = null,
+    showRemove: Boolean = false,
     handle: (@Composable () -> Unit)? = null,
 ) {
     val c = Glow.colors
@@ -1225,19 +1327,24 @@ private fun QueueRow(
             Modifier
                 .fillMaxWidth()
                 .height(64.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .background(c.base.copy(alpha = 0.001f))
                 .clickable(onClick = onClick)
-                .alpha(if (dimmed) 0.55f else 1f),
+                .padding(start = 4.dp, end = if (handle == null) 4.dp else 0.dp)
+                .alpha(if (dimmed) 0.5f else 1f),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Cover(song.thumbnailUrl, size = 46.dp)
-            Spacer(Modifier.width(12.dp))
+            Cover(song.thumbnailUrl, size = 48.dp, shape = RoundedCornerShape(8.dp))
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 GlowText(song.title, GlowType.body, maxLines = 1)
                 GlowText(subtitle, GlowType.secondary, color = c.textSecondary, maxLines = 1)
             }
             SongMarks(song.videoId)
-            if (onRemove != null) IconTap(Icons.Rounded.Close, "Remove from queue", tint = c.textTertiary, size = 40.dp, iconSize = 18.dp, onClick = onRemove)
+            song.durationText?.takeIf { it.isNotBlank() && handle == null }?.let {
+                Text(it, style = GlowType.secondary.copy(fontSize = 12.sp), color = c.textTertiary, modifier = Modifier.padding(start = 8.dp))
+            }
+            if (onRemove != null && showRemove) IconTap(Icons.Rounded.Close, "Remove from queue", tint = c.textTertiary, size = 40.dp, iconSize = 18.dp, onClick = onRemove)
             handle?.invoke()
         }
     }

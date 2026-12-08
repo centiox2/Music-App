@@ -864,6 +864,7 @@ object Downloads {
             uri = uri.toString(),
             downloadFormat = downloadFormat,
             dateAddedSeconds = dateAddedSeconds,
+            remoteThumbnailUrl = asked.thumbnailUrl?.takeIf { it.startsWith("http") },
         )
         val metaFetched = SavedSongMetadata(
             videoId = fetched.videoId,
@@ -875,6 +876,7 @@ object Downloads {
             uri = uri.toString(),
             downloadFormat = downloadFormat,
             dateAddedSeconds = dateAddedSeconds,
+            remoteThumbnailUrl = fetched.thumbnailUrl?.takeIf { it.startsWith("http") },
         )
         record(
             saved = { it + ids.associateWith { id -> uri.toString() } },
@@ -1000,11 +1002,17 @@ object Downloads {
             val metadataByUri = metadata.values.associateBy { it.uri }
             val seenUris = HashSet<String>()
 
+            // Which files are still there, asked in one MediaStore query for the MediaStore ones
+            // instead of opening every file in turn: on a playlist of a few hundred songs the
+            // one-by-one check kept the page on its loading skeleton for many seconds.
+            val uris = record.videoIds.mapNotNull { saved[it] ?: metadata[it]?.uri }.distinct()
+            val present = presentUris(context, uris)
+
             record.videoIds.mapNotNull { videoId ->
                 val uriString = saved[videoId] ?: metadata[videoId]?.uri ?: return@mapNotNull null
                 if (!seenUris.add(uriString)) return@mapNotNull null
                 val uri = uriString.toUri()
-                if (!DownloadStore.exists(context, uri)) {
+                if (uriString !in present) {
                     // Both a video id and its catalogue replacement can name
                     // this file. Prune every alias now that the one disk check
                     // has established that the shared file is gone.
@@ -1012,7 +1020,11 @@ object Downloads {
                     return@mapNotNull null
                 }
 
-                val meta = metadata[videoId] ?: metadataByUri[uriString] ?: return@mapNotNull null
+                // A track saved before its details were recorded alongside it still belongs on
+                // the page: it used to be dropped, and a playlist made only of such tracks
+                // opened as empty. Its details come from the file's own index entry.
+                val meta = metadata[videoId] ?: metadataByUri[uriString]
+                    ?: return@mapNotNull fallbackSong(context, videoId, uriString)
                 val fileModifiedMillis = uri.takeIf { it.scheme == "file" }
                     ?.path
                     ?.let(::File)
@@ -1036,6 +1048,106 @@ object Downloads {
                 )
             }
         }
+
+    @Volatile private var artworkIndexSource: Map<String, SavedSongMetadata>? = null
+    @Volatile private var artworkIndex: Map<String, String> = emptyMap()
+
+    /**
+     * The saved cover for an online cover address, when a downloaded song had it: matched by
+     * video id for YouTube thumbnails and by the image's base address (any size) otherwise.
+     * Lets every list, the player and the notification show downloaded songs' covers offline.
+     */
+    fun savedArtworkFor(url: String): String? {
+        if (!url.startsWith("http")) return null
+        val metadata = _savedMetadata.value
+        if (artworkIndexSource !== metadata) {
+            val index = HashMap<String, String>()
+            for (m in metadata.values) {
+                val local = m.thumbnailUrl?.takeIf(::isLocalArtwork) ?: continue
+                index["vid:" + m.videoId] = local
+                m.remoteThumbnailUrl?.let { artworkKey(it) }?.let { index[it] = local }
+            }
+            artworkIndex = index
+            artworkIndexSource = metadata
+        }
+        val key = artworkKey(url) ?: return null
+        return artworkIndex[key]
+    }
+
+    /** The same cover at any size gets the same key. */
+    internal fun artworkKey(url: String): String? {
+        val bare = url.substringBefore('?')
+        val host = bare.substringAfter("://").substringBefore('/')
+        return when {
+            host.endsWith("ytimg.com") -> bare.substringAfter("/vi/", "").substringBefore('/').takeIf { it.isNotEmpty() }?.let { "vid:$it" }
+            host.endsWith("googleusercontent.com") || host.endsWith("ggpht.com") -> "img:" + bare.substringBefore('=')
+            else -> "url:$bare"
+        }
+    }
+
+    /** Which of [uris] still have a file behind them (MediaStore ones asked in one query). */
+    private fun presentUris(context: Context, uris: List<String>): Set<String> {
+        val out = HashSet<String>()
+        val byMediaId = HashMap<Long, String>()
+        for (u in uris) {
+            val id = u.takeIf { it.startsWith("content://media/") }?.toUri()?.lastPathSegment?.toLongOrNull()
+            if (id != null) byMediaId[id] = u
+            else if (DownloadStore.exists(context, u.toUri())) out += u
+        }
+        if (byMediaId.isNotEmpty()) {
+            val asked = runCatching {
+                byMediaId.keys.chunked(500).forEach { chunk ->
+                    context.contentResolver.query(
+                        android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                        arrayOf(android.provider.MediaStore.Audio.Media._ID),
+                        "${android.provider.MediaStore.Audio.Media._ID} IN (${chunk.joinToString(",")})",
+                        null,
+                        null,
+                    )?.use { c -> while (c.moveToNext()) byMediaId[c.getLong(0)]?.let(out::add) }
+                }
+            }.isSuccess
+            // Couldn't ask (or the row lives in another volume): check those files one by one.
+            for ((_, u) in byMediaId) if (u !in out && (!asked || DownloadStore.exists(context, u.toUri()))) out += u
+        }
+        return out
+    }
+
+    /** A saved track with no recorded details: title, artist and length from the file's index entry. */
+    private fun fallbackSong(context: Context, videoId: String, uriString: String): Song {
+        var title: String? = null
+        var artist: String? = null
+        var album: String? = null
+        var durationMs = 0L
+        runCatching {
+            context.contentResolver.query(
+                uriString.toUri(),
+                arrayOf(
+                    android.provider.MediaStore.Audio.Media.TITLE,
+                    android.provider.MediaStore.Audio.Media.ARTIST,
+                    android.provider.MediaStore.Audio.Media.ALBUM,
+                    android.provider.MediaStore.Audio.Media.DURATION,
+                ),
+                null, null, null,
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    title = c.getString(0)
+                    artist = c.getString(1)?.takeUnless { it == "<unknown>" }
+                    album = c.getString(2)
+                    durationMs = c.getLong(3)
+                }
+            }
+        }
+        val name = title ?: uriString.toUri().lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: videoId
+        return Song(
+            videoId = videoId,
+            title = name,
+            artist = artist.orEmpty(),
+            thumbnailUrl = null,
+            durationText = durationMs.takeIf { it > 0 }?.let { ms -> "%d:%02d".format(ms / 60_000, ms / 1_000 % 60) },
+            albumName = album,
+            localUri = uriString,
+        )
+    }
 
     /**
      * The offline package directories the records point at.
@@ -1936,6 +2048,11 @@ internal data class SavedSongMetadata(
     val downloadFormat: String? = null,
     /** Stable creation time for downloads that MediaStore does not index. */
     val dateAddedSeconds: Long? = null,
+    /**
+     * The online cover address the row had when it was downloaded, kept beside the saved cover
+     * in [thumbnailUrl] so a page listing the song by that address can show the saved copy.
+     */
+    val remoteThumbnailUrl: String? = null,
 )
 
 /**
