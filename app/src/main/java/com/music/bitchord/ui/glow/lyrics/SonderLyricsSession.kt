@@ -139,7 +139,10 @@ class SonderLyricsSession(
                     skipCache = fresh,
                     isVideoContext = isVideo,
                     isOnline = isOnline,
-                ) { better -> if (request == r) show(r, better.lyrics, better.provider, done = false) }
+                ) { better ->
+                    // Called from the lookup's IO thread; the session's state is the main thread's.
+                    withContext(Dispatchers.Main) { if (request == r) show(r, better.lyrics, better.provider, done = false) }
+                }
             }.getOrNull()
             if (request != r) return@launch
             launch {

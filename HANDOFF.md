@@ -933,7 +933,18 @@ Performance; Logs. When adding a setting, add it to `TOPICS` so search finds it.
     (`cache/shared/lyrics.png`, FileProvider).
   - Playback service (notification/car lyrics), downloads' lyrics tags and Loop mix all fetch
     through `SonderLyricsRepository` now.
-  Still BitChord: the shared module's old lyrics code under `shared/` remains only because the
-  unused `sharedUi` player references it; nothing in the Android app's lyrics path calls it.
-  Word timing: `LyricsClock` steers its *rate* (±8 %) toward the player instead of easing its
-  position each frame, so ±20 ms position jitter no longer shows as uneven word fill.
+  Removed since: the `sharedUi` module (its few live pieces moved into the app:
+  `playback/PlaybackPosition.kt`, `ui/ForegroundState.kt`, `ui/graphics/{ColorUtils,ArtworkPixels,
+  MeshColors}.kt`) and BitChord's lyrics code under `shared/.../data/lyrics` (only
+  `EmbeddedLyrics.WORD_LYRICS_FIELD` survives, for reading old downloads' tags).
+  Playhead: `ui/glow/PlayheadClock.kt` is the one clock the lyrics, the seek bar and the
+  lyrics-timing screen read (`GlowState.playheadMs()`). It only ever goes back on an announced
+  seek (`PlaybackPosition.seeks`); otherwise it steers its rate (±8 %) toward the player, jumps
+  forward when >700 ms behind, and waits when ahead. Tests: `PlayheadClockTest`.
+  Queue pane: "Now playing" card, then upcoming songs in runs by queue tier ("Queued by you",
+  "Next from …", "Autoplay") with counts and total length; remove buttons only on TV.
+  Downloads: a collection opens from one MediaStore `_ID IN` query, and tracks without saved
+  metadata fall back to MediaStore's own title/artist instead of being dropped. A downloaded
+  song's cover is served from its saved file for any size request (`data/DownloadedArtwork.kt`,
+  a Coil interceptor keyed by `Downloads.artworkKey`). Liquid background uses the 200 px cover
+  again (the big one was slow to arrive).

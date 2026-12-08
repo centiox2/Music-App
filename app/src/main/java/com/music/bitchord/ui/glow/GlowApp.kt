@@ -124,6 +124,7 @@ fun GlowApp(
         PlayHistory.init(context)
         LikedSongsCache.init(context)
         com.music.bitchord.data.PlaylistCovers.init(context)
+        true
     }
     val scope = rememberCoroutineScope()
     val controller = rememberMediaController()

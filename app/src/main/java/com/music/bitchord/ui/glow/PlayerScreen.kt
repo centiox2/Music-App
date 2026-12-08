@@ -808,6 +808,11 @@ private fun SeekBar() {
                     onDecrease = { g.controller?.let { it.seekTo((it.currentPosition - 10_000L).coerceAtLeast(0L)) } },
                     onIncrease = { g.controller?.let { it.seekTo((it.currentPosition + 10_000L).coerceAtMost(duration)) } },
                 )
+                // Named for TalkBack and the TV remote, with where the song is.
+                .semantics {
+                    contentDescription = "Seek"
+                    stateDescription = "${position.formatClock()} of ${duration.formatClock()}"
+                }
                 .pointerInput(duration) {
                     detectTapGestures { offset ->
                         if (duration > 0) g.controller?.seekTo((offset.x / size.width * duration).toLong())
@@ -991,7 +996,9 @@ private fun LyricsPane(modifier: Modifier) {
                 artworkUrl = song?.thumbnailUrl,
                 exportLabel = "Share",
                 isLocal = !Regex("[A-Za-z0-9_-]{11}").matches(trackId),
-                onExport = { image -> g.shareImage(image.asAndroidBitmap()) },
+                onExport = { image ->
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { g.shareImage(image.asAndroidBitmap()) }
+                },
                 onShareText = { shared -> g.shareUrl(song?.title.orEmpty(), shared) },
                 onDismiss = { shareText = null },
             )
@@ -1148,11 +1155,12 @@ private fun QueuePane(modifier: Modifier) {
             // Up next, in the groups the player plays them in: what you queued, the rest of what
             // you're playing, then Autoplay's picks.
             var lastTier: com.music.bitchord.data.model.QueueTier? = null
-            upcoming.forEach { entry ->
+            upcoming.forEachIndexed { position, entry ->
                 val song = entry.value
                 val tier = song.queueTier
                 if (tier != lastTier) {
-                    val group = upcoming.filter { it.value.queueTier == tier }.map { it.value }
+                    // This run of the same kind, up to where the next kind starts.
+                    val group = upcoming.drop(position).takeWhile { it.value.queueTier == tier }.map { it.value }
                     val title = when (tier) {
                         com.music.bitchord.data.model.QueueTier.USER_QUEUE -> "Queued by you"
                         com.music.bitchord.data.model.QueueTier.AUTOPLAY -> "Autoplay"

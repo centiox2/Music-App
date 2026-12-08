@@ -181,7 +181,9 @@ class TvDpadTest {
         listOf(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT,
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN)
             .forEach { press(it); inPlayer += focusedLabel() }
-        assertTrue("focus is inside the player: $inPlayer", inPlayer.any { it.contains("Close player") || it.contains("Repeat") })
+        val playerControls = listOf("Close player", "Repeat", "Shuffle", "Previous", "Next", "Pause", "Play", "Seek", "Like")
+        assertTrue("focus is inside the player: $inPlayer", inPlayer.any { label -> playerControls.any { label.contains(it) } })
+        assertTrue("every control in the player is labelled: $inPlayer", inPlayer.none { it.startsWith("<unlabelled") })
         println("TV player walk: $inPlayer")
         shot("tv04-player")
         assertTrue("focus stays out of the rail behind the player: $inPlayer",

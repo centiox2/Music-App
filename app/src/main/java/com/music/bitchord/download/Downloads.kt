@@ -1097,10 +1097,11 @@ object Downloads {
         if (byMediaId.isNotEmpty()) {
             val asked = runCatching {
                 byMediaId.keys.chunked(500).forEach { chunk ->
+                    // The Files view: a .webm or .opus download isn't always in the Audio one.
                     context.contentResolver.query(
-                        android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                        arrayOf(android.provider.MediaStore.Audio.Media._ID),
-                        "${android.provider.MediaStore.Audio.Media._ID} IN (${chunk.joinToString(",")})",
+                        android.provider.MediaStore.Files.getContentUri("external"),
+                        arrayOf(android.provider.MediaStore.Files.FileColumns._ID),
+                        "${android.provider.MediaStore.Files.FileColumns._ID} IN (${chunk.joinToString(",")})",
                         null,
                         null,
                     )?.use { c -> while (c.moveToNext()) byMediaId[c.getLong(0)]?.let(out::add) }
