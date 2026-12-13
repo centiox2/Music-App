@@ -117,7 +117,7 @@ private fun LyricsPreviewCard() {
                     agents = if (playing) state.document?.agents.orEmpty() else emptyMap(),
                     provider = null,
                     positionReader = if (playing) {
-                        { g.playheadMs() }
+                        { g.livePositionMs() }
                     } else {
                         { clock }
                     },

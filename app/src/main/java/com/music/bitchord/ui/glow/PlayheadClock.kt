@@ -3,8 +3,9 @@ package com.music.bitchord.ui.glow
 import kotlin.math.abs
 
 /**
- * The one smoothed playhead the player screen shows: the seek bar, its time labels and the
- * lyrics all read it, so they always agree with each other.
+ * The smoothed playhead the seek bar and its time labels show. The lyrics read the player's
+ * position directly instead ([GlowState.livePositionMs]): their view smooths it itself, and
+ * feeding it this clock left the words trailing the music.
  *
  * The player's own position is not even frame to frame. It is the audio output's position, which
  * BitChord's output (and Bluetooth) advance in buffer-sized steps, and the MediaController's

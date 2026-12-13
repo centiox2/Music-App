@@ -979,6 +979,7 @@ private fun LyricsPane(modifier: Modifier) {
     }
     val entries = state.entries
     val playbackSpeed by AppSettings.playbackSpeed.collectAsStateWithLifecycle()
+    val castState by com.music.bitchord.playback.cast.CastController.state.collectAsStateWithLifecycle()
     val positionFlow = remember { kotlinx.coroutines.flow.MutableStateFlow(player.position.positionMs) }
     LaunchedEffect(positionFlow) {
         androidx.compose.runtime.snapshotFlow { player.position.positionMs }.collect { positionFlow.value = it }
@@ -1018,9 +1019,8 @@ private fun LyricsPane(modifier: Modifier) {
                 provider = com.metrolist.shared.model.lyricsProviderLabel(state.provider, state.document)
                     ?.takeUnless { it == com.music.bitchord.ui.glow.lyrics.SonderLyricsSession.LOCAL_FILE },
                 lyricsMeta = state.document?.meta,
-                // The player's own position, through the smoothing clock (see LyricsClock).
-                // The shared smoothed playhead (PlayheadClock), the same one the seek bar shows.
-                positionReader = { g.playheadMs() },
+                // The player's own position, unsmoothed, as Metrolist feeds it (see livePositionMs).
+                positionReader = { g.livePositionMs() },
                 // A flow the view reads while drawing, as Metrolist feeds it. Passing the position
                 // as a plain value rebuilt the whole lyrics view on every position update (twice a
                 // second), which showed as a stutter in the word animation.
@@ -1035,6 +1035,9 @@ private fun LyricsPane(modifier: Modifier) {
                 textColor = c.text,
                 songId = trackId,
                 isBuffering = player.isLoading,
+                // As in Metrolist: a cast receiver's position arrives in coarse updates, which the
+                // view interpolates between instead of reading them every frame.
+                isCasting = castState.casting,
                 isLiquidBackground = liquid,
                 modifier = Modifier.fillMaxSize(),
             )
