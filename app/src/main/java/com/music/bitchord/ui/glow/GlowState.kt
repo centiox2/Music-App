@@ -108,15 +108,22 @@ class GlowState(
     }
 
     /**
-     * The smoothed playing position (see [PlayheadClock]) that the seek bar and the lyrics share.
-     * Read straight from the service's player when possible; otherwise the controller's estimate.
+     * The playing position as the player reports it, unsmoothed: straight from the service's
+     * player when possible, otherwise the controller's estimate. The lyrics read this, as in
+     * Metrolist; their view smooths it and keeps it from going backwards itself, and smoothing it
+     * here first ([PlayheadClock]) left them trailing the music.
      */
+    fun livePositionMs(): Long = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
+        val c = controller
+        (if (com.music.bitchord.playback.cast.CastController.state.value.casting) null
+        else com.music.bitchord.playback.LivePosition.positionMs(c?.currentMediaItem?.mediaId))
+            ?: c?.currentPosition ?: player.position.positionMs
+    }
+
+    /** The smoothed playing position (see [PlayheadClock]) the seek bar and its time labels show. */
     fun playheadMs(): Long = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
         val p = player
-        val c = controller
-        val raw = (if (com.music.bitchord.playback.cast.CastController.state.value.casting) null
-        else com.music.bitchord.playback.LivePosition.positionMs(c?.currentMediaItem?.mediaId))
-            ?: c?.currentPosition ?: p.position.positionMs
+        val raw = livePositionMs()
         updatePlayheadTrace()
         playheadClock.next(
             raw,
