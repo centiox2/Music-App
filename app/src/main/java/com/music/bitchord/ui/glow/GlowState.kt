@@ -108,22 +108,43 @@ class GlowState(
     }
 
     /**
-     * The playing position as the player reports it, unsmoothed: straight from the service's
-     * player when possible, otherwise the controller's estimate. The lyrics read this, as in
-     * Metrolist; their view smooths it and keeps it from going backwards itself, and smoothing it
-     * here first ([PlayheadClock]) left them trailing the music.
+     * The player's position as reported: straight from the service's player when possible,
+     * otherwise the controller's estimate, otherwise the last polled value.
      */
-    fun livePositionMs(): Long = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
+    private fun playerReadingMs(): Long {
         val c = controller
-        (if (com.music.bitchord.playback.cast.CastController.state.value.casting) null
+        return (if (com.music.bitchord.playback.cast.CastController.state.value.casting) null
         else com.music.bitchord.playback.LivePosition.positionMs(c?.currentMediaItem?.mediaId))
             ?: c?.currentPosition ?: player.position.positionMs
+    }
+
+    private var liveReading = Long.MIN_VALUE
+    private var liveReadingNanos = 0L
+
+    /**
+     * The position the lyrics read, which Metrolist's lyrics view expects to move every frame.
+     * The reading here can stand still for a long while between updates (shown raw, the words
+     * moved about once a second), so between updates it runs on at playback speed from the latest
+     * reading, and each new reading takes over the moment it arrives. Unlike [PlayheadClock] it
+     * never holds back from the reading, so the words don't trail the music.
+     */
+    fun livePositionMs(): Long = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
+        val reading = playerReadingMs()
+        val now = System.nanoTime()
+        val p = player
+        if (reading != liveReading || !p.isPlaying || p.isLoading) {
+            liveReading = reading
+            liveReadingNanos = now
+            return@withoutReadObservation reading
+        }
+        val elapsedMs = ((now - liveReadingNanos) / 1_000_000L).coerceIn(0L, LIVE_RUN_ON_MAX_MS)
+        reading + (elapsedMs * com.music.bitchord.data.settings.AppSettings.playbackSpeed.value).toLong()
     }
 
     /** The smoothed playing position (see [PlayheadClock]) the seek bar and its time labels show. */
     fun playheadMs(): Long = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
         val p = player
-        val raw = livePositionMs()
+        val raw = playerReadingMs()
         updatePlayheadTrace()
         playheadClock.next(
             raw,
@@ -561,3 +582,6 @@ val LocalSelectionPool = androidx.compose.runtime.compositionLocalOf<List<Song>>
 val LocalSelectionPlaylist = androidx.compose.runtime.compositionLocalOf<String?> { null }
 
 private const val PLAYHEAD_TAG = "SonderPlayhead"
+
+/** How long the lyrics position runs on past a reading that has stopped changing (a stall). */
+private const val LIVE_RUN_ON_MAX_MS = 1_500L
