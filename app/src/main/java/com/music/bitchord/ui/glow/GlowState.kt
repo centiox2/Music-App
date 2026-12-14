@@ -113,24 +113,10 @@ class GlowState(
      */
     private fun playerReadingMs(): Long {
         val c = controller
-        val casting = com.music.bitchord.playback.cast.CastController.state.value.casting
-        if (!casting) {
-            com.music.bitchord.playback.LivePosition.positionMs(c?.currentMediaItem?.mediaId)?.let {
-                readingSource = "player"
-                return it
-            }
-        }
-        if (c != null) {
-            readingSource = if (casting) "cast" else "controller"
-            return c.currentPosition
-        }
-        readingSource = "polled"
-        return player.position.positionMs
+        return (if (com.music.bitchord.playback.cast.CastController.state.value.casting) null
+        else com.music.bitchord.playback.LivePosition.positionMs(c?.currentMediaItem?.mediaId))
+            ?: c?.currentPosition ?: player.position.positionMs
     }
-
-    /** Where the last [playerReadingMs] came from, for [lyricsLog]. */
-    private var readingSource = ""
-    private val lyricsLog = LyricsPositionLog()
 
     private var liveReading = Long.MIN_VALUE
     private var liveReadingNanos = 0L
@@ -146,23 +132,13 @@ class GlowState(
         val reading = playerReadingMs()
         val now = System.nanoTime()
         val p = player
-        val playing = p.isPlaying && !p.isLoading
-        val shown = if (reading != liveReading || !playing) {
+        if (reading != liveReading || !p.isPlaying || p.isLoading) {
             liveReading = reading
             liveReadingNanos = now
-            reading
-        } else {
-            val elapsedMs = ((now - liveReadingNanos) / 1_000_000L).coerceIn(0L, LIVE_RUN_ON_MAX_MS)
-            reading + (elapsedMs * com.music.bitchord.data.settings.AppSettings.playbackSpeed.value).toLong()
+            return@withoutReadObservation reading
         }
-        if (playing) {
-            val why = if (readingSource == "player") null
-            else com.music.bitchord.playback.LivePosition.unavailableReason(controller?.currentMediaItem?.mediaId)
-            lyricsLog.record(now, reading, shown, readingSource, why)
-        } else {
-            lyricsLog.pause()
-        }
-        shown
+        val elapsedMs = ((now - liveReadingNanos) / 1_000_000L).coerceIn(0L, LIVE_RUN_ON_MAX_MS)
+        reading + (elapsedMs * com.music.bitchord.data.settings.AppSettings.playbackSpeed.value).toLong()
     }
 
     /** The smoothed playing position (see [PlayheadClock]) the seek bar and its time labels show. */
