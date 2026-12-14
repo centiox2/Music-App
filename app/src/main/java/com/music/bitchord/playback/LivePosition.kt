@@ -21,16 +21,4 @@ object LivePosition {
         if (p.currentMediaItem?.mediaId != mediaId) return null
         return p.currentPosition
     }
-
-    /** Why [positionMs] gives null for [mediaId], for the lyrics timing log; null when it doesn't. */
-    fun unavailableReason(mediaId: String?): String? {
-        val p = player?.invoke() ?: return "no service player"
-        if (mediaId == null) return "controller has no item"
-        if (Looper.myLooper() != p.applicationLooper) {
-            return "other thread (${Thread.currentThread().name}, player's ${p.applicationLooper.thread.name})"
-        }
-        val playing = p.currentMediaItem?.mediaId
-        if (playing != mediaId) return "different item (controller $mediaId, player $playing)"
-        return null
-    }
 }
