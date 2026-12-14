@@ -26,6 +26,7 @@ import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.exceptions.AccountTerminatedException
 import org.schabi.newpipe.extractor.exceptions.AgeRestrictedContentException
+import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
 import org.schabi.newpipe.extractor.exceptions.GeographicRestrictionException
 import org.schabi.newpipe.extractor.exceptions.PaidContentException
 import org.schabi.newpipe.extractor.exceptions.PrivateContentException
@@ -1138,12 +1139,31 @@ object StreamResolver {
         is PrivateContentException -> "This track is private"
         is AccountTerminatedException -> "The channel behind this track was terminated"
         is SoundCloudGoPlusContentException -> "This track needs SoundCloud Go+"
+        // The plain parent of the ones above, which NewPipe throws for whatever
+        // playability status it has no subclass for. Most of those can change (a
+        // bot check, a sign-in prompt), but a video YouTube calls gone is gone:
+        // `Got error UNPLAYABLE: "This video is not available"` used to get all
+        // three extraction attempts, then playback's retry, then read-ahead walked
+        // it again every thirty seconds for minutes after the listener had moved
+        // on. Only that wording counts; anything else is still worth a retry.
+        is ContentNotAvailableException ->
+            if (e.message?.let(VIDEO_GONE::containsMatchIn) == true) {
+                "This track is no longer available on YouTube"
+            } else {
+                e.cause?.takeIf { it !== e }?.let(::permanentReason)
+            }
         // ExoPlayer and the coroutine machinery both wrap freely, and the
         // classification has to survive being wrapped or it never fires: the
         // failure that reaches [resolveUncached] arrives as whatever the last
         // layer chose to throw it as.
         else -> e.cause?.takeIf { it !== e }?.let(::permanentReason)
     }
+
+    /** A playability error saying the video itself is gone, in NewPipe's wording. */
+    private val VIDEO_GONE = Regex(
+        """Got error (UNPLAYABLE|ERROR): "[^"]*(not available|unavailable|removed|no longer|does not exist)""",
+        RegexOption.IGNORE_CASE,
+    )
 
     /** How many times the watch page is worth asking for before giving up. */
     private const val EXTRACTION_ATTEMPTS = 3
