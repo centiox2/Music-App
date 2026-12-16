@@ -7258,6 +7258,9 @@ class PlaybackService : MediaLibraryService() {
         val request = upcomingSongs.map { it.videoId }
         if (request == preferredPrefetchRequest) return
         preferredPrefetchRequest = request
+        // Their covers too, at the size the notification asks for, so a song read ahead now
+        // and played later offline still has one there. See [CoilBitmapLoader.warm].
+        CoilBitmapLoader.warm(this, upcomingSongs.mapNotNull { it.thumbnailUrl })
 
         fun warm(songs: List<Song>) {
             AudioCache.prefetchQueue(
