@@ -586,17 +586,20 @@ object YtMusicRepository {
             // liked without holding this page open behind the whole list —
             // see [syncLikedMusic] and MainViewModel's fetchLibrary.
             val liked = async { browseSongs(LIKED_MUSIC).getOrNull() }
-            val added = async { runCatching { songsPaged(LIBRARY_SONGS) }.getOrDefault(emptyList()) }
-            val shelves = LIBRARY_FEEDS
+            val added = async { runCatching { songsPaged(LIBRARY_SONGS) }.getOrNull() }
+            // A shelf that failed is null, not empty: the caller keeps its earlier copy of it.
+            val read = LIBRARY_FEEDS
                 .map { (title, browseId) ->
-                    async {
-                        HomeShelf(title, runCatching { libraryItemsPaged(browseId) }.getOrDefault(emptyList()))
-                    }
+                    async { title to runCatching { libraryItemsPaged(browseId) }.getOrNull() }
                 }
                 .awaitAll()
-                .filter { it.items.isNotEmpty() }
+            val shelves = read.mapNotNull { (title, items) -> items?.takeIf { it.isNotEmpty() }?.let { HomeShelf(title, it) } }
+            val failed = read.filter { it.second == null }.mapTo(HashSet()) { it.first }
 
             val likedPage = liked.await()
+            val addedSongs = added.await()
+            if (likedPage == null) failed += LibraryPage.LIKED_PART
+            if (addedSongs == null) failed += LibraryPage.SONGS_PART
             val likedSongs = likedPage?.songs.orEmpty()
             val likedIds = likedSongs.mapTo(HashSet()) { it.videoId }
             LikeState.seedLiked(likedIds)
@@ -605,9 +608,10 @@ object YtMusicRepository {
                 // Thumbs-up'd tracks are also in the library feed; only what
                 // the "Liked Music" list doesn't already cover is worth a
                 // second section.
-                librarySongs = added.await().filterNot { it.videoId in likedIds },
+                librarySongs = addedSongs.orEmpty().filterNot { it.videoId in likedIds },
                 shelves = shelves,
                 likedContinuation = likedPage?.continuation,
+                failedParts = failed,
             )
         }
     }
