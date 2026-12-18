@@ -133,6 +133,17 @@ private fun ReleasePageScreen(page: DetailPage) {
     val isPlaylist = page.type == BrowseType.PLAYLIST || page.type == BrowseType.OTHER
     val isOwned = owned[page.browseId] == true
     val target = DownloadTarget(page.browseId, page.title, page.subtitle, page.thumbnailUrl, playlist = isPlaylist)
+    // A page reads as downloaded when every track on it is, however they got there: one by
+    // one, through Select all, or from another playlist. Offline it can only be rebuilt from
+    // a record of the release, which only its own Download button used to write, so such a
+    // playlist showed as downloaded and then failed to open without a connection.
+    androidx.compose.runtime.LaunchedEffect(downloaded, songs.size) {
+        if (!downloaded || !isYouTubeRelease(page.browseId)) return@LaunchedEffect
+        val id = page.browseId
+        val record = collections[id] ?: collections[id.removePrefix("VL")] ?: collections["VL$id"]
+        if (record != null && record.videoIds.containsAll(songs.map { it.videoId })) return@LaunchedEffect
+        Downloads.rememberCollection(target.copy(id = record?.id ?: id), songs)
+    }
 
     // An album wears its cover's colour as the artist page wears the artist's photo.
     val albumPalette = if (isAlbum) rememberGlowPalette(page.thumbnailUrl) else null
@@ -887,3 +898,10 @@ private fun AlbumHero(
         }
     }
 }
+
+/**
+ * A YouTube playlist or album, which offline can only be listed from its download record.
+ * Not Liked songs (`VLLM`), which keeps its own saved list.
+ */
+private fun isYouTubeRelease(browseId: String): Boolean =
+    browseId != "VLLM" && (browseId.startsWith("VL") || browseId.startsWith("MPRE") || browseId.startsWith("OLAK"))
