@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
@@ -214,6 +215,7 @@ object SonderLyricsRepository {
         skipCache: Boolean = false,
         isVideoContext: Boolean = false,
         isOnline: () -> Boolean = { true },
+        settleBeforeNetworkMs: Long = 0L,
         onLyricsAvailable: suspend (LyricsWithProviderModel) -> Unit = {},
     ): LyricsWithProviderModel? = withContext(Dispatchers.IO) {
         val preferWordSynced = Settings.shared.preferWordSyncedLyrics
@@ -249,6 +251,8 @@ object SonderLyricsRepository {
 
         // Offline, provider requests only time out; keep what is saved and cache no miss.
         if (!isOnline()) return@withContext finalResult
+        // Cancelled here by a skip, the providers are never asked at all.
+        if (settleBeforeNetworkMs > 0) delay(settleBeforeNetworkMs)
 
         for ((index, provider) in providers.withIndex()) {
             currentCoroutineContext().ensureActive()
