@@ -69,12 +69,12 @@ class MediaWidgetPill : AppWidgetProvider() {
         /** Redraws every placed 4×1 widget. Called from [MediaWidget.refresh]. */
         internal fun refresh(context: Context) {
             val app = context.applicationContext
-            scope.launch {
-                val manager = runCatching { AppWidgetManager.getInstance(app) }.getOrNull() ?: return@launch
+            refreshes.request {
+                val manager = runCatching { AppWidgetManager.getInstance(app) }.getOrNull() ?: return@request
                 val ids = runCatching {
                     manager.getAppWidgetIds(ComponentName(app, MediaWidgetPill::class.java))
                 }.getOrNull()
-                if (ids == null || ids.isEmpty()) return@launch
+                if (ids == null || ids.isEmpty()) return@request
                 render(app, ids)
             }
         }
@@ -243,6 +243,7 @@ class MediaWidgetPill : AppWidgetProvider() {
         )
 
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val refreshes = CoalescedRefresh(scope)
 
         /** The disc all instances currently show. @see render */
         @Volatile

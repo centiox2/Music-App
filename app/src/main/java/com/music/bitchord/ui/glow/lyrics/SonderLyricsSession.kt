@@ -139,6 +139,9 @@ class SonderLyricsSession(
                     skipCache = fresh,
                     isVideoContext = isVideo,
                     isOnline = isOnline,
+                    // Saved lyrics still show at once; only the provider requests wait, so skipping
+                    // through tracks doesn't stack lookups on each new track's start.
+                    settleBeforeNetworkMs = if (fresh) 0L else NETWORK_SETTLE_MS,
                 ) { better ->
                     // Called from the lookup's IO thread; the session's state is the main thread's.
                     withContext(Dispatchers.Main) { if (request == r) show(r, better.lyrics, better.provider, done = false) }
@@ -278,6 +281,7 @@ class SonderLyricsSession(
     }
 
     companion object {
+        private const val NETWORK_SETTLE_MS = 800L
         private val enrichment by lazy {
             val http = SonderLyricsRepository.http
             val catalog = com.metrolist.shared.api.lyrics.AiModelCatalog(http)

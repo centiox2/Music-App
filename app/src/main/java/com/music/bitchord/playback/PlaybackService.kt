@@ -7228,11 +7228,31 @@ class PlaybackService : MediaLibraryService() {
         lookForBetterCopy(exoPlayer)
     }
 
+    /** The read-ahead waiting for the queue to settle; see [prefetchAround]. */
+    private var prefetchSettleJob: Job? = null
+
+    /**
+     * Reads ahead once the queue has held still for [PREFETCH_SETTLE_MS].
+     *
+     * Every skip used to start resolving and fetching the next track at once, so
+     * skipping through several in a row stacked that work on top of each new
+     * track's own start-up. The garbage collection it caused stalled the audio
+     * thread right after the new AudioTrack started, and it ran dry. The next
+     * track is minutes away during ordinary play, so waiting costs nothing.
+     */
+    private fun prefetchAround(player: ExoPlayer) {
+        prefetchSettleJob?.cancel()
+        prefetchSettleJob = scope.launch {
+            delay(PREFETCH_SETTLE_MS)
+            prefetchNow(this@PlaybackService.player ?: player)
+        }
+    }
+
     /**
      * Hands the cache the queue ahead of the one playing: [AudioCache.QUEUE_DEPTH]
      * tracks is more than it does anything with, but it decides that, not this.
      */
-    private fun prefetchAround(player: ExoPlayer) {
+    private fun prefetchNow(player: ExoPlayer) {
         // Direct Source Stream reads ahead from its own window instead — see
         // [driveDirectWindow]. Anything the ordinary read-ahead had running
         // for the old queue is dropped with it.
@@ -7493,6 +7513,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** Stops both rendition selection and byte read-ahead, and makes resume retry. */
     private fun cancelPrefetch() {
+        prefetchSettleJob?.cancel()
         preferredPrefetchRequest = null
         AudioCache.cancel()
     }
@@ -10585,6 +10606,8 @@ class PlaybackService : MediaLibraryService() {
         const val MEDIA_PLAYLISTS_ID = "playlists"
         const val MEDIA_MORE_ID = "more"
         const val MEDIA_LIKED_ID = "liked"
+        /** See [prefetchAround]: longer than the gap between skips in a burst. */
+        const val PREFETCH_SETTLE_MS = 2_500L
         /** See [scheduleForeignCachePurge]: comfortably past the longest crossfade. */
         const val FOREIGN_CACHE_PURGE_DELAY_MS = 30_000L
         /** How many upcoming tracks [scheduleForeignCachePurge] leaves alone for read-ahead and Automix. */
