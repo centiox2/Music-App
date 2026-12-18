@@ -44,7 +44,7 @@ object LibrarySnapshot {
                     "shelves",
                     JSONArray(page.shelves.map { s -> JSONObject().put("title", s.title).put("items", JSONArray(s.items.map { it.json() })) }),
                 )
-            file(context, account).writeText(o.toString())
+            file(context, account).writeTextAtomically(o.toString())
         }
     }
 

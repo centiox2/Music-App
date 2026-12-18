@@ -636,9 +636,36 @@ data class LibraryPage(
      * [com.music.bitchord.data.LikeState]; never stored as page state.
      */
     val likedContinuation: String? = null,
+    /**
+     * The parts that could not be read this time — shelf titles, plus [LIKED_PART] and
+     * [SONGS_PART] — as opposed to read and found empty. Whoever shows or saves the page
+     * keeps its earlier copy of these; never stored as page state.
+     */
+    val failedParts: Set<String> = emptySet(),
 ) {
     val isEmpty: Boolean
         get() = likedSongs.isEmpty() && librarySongs.isEmpty() && shelves.isEmpty()
+
+    /**
+     * This page with whatever it failed to read taken from [previous], so a section that
+     * dropped out with the connection shows, and is saved, as it last was instead of gone.
+     */
+    fun keepingFailedPartsOf(previous: LibraryPage?): LibraryPage {
+        if (previous == null || failedParts.isEmpty()) return copy(failedParts = emptySet())
+        val kept = previous.shelves.filter { it.title in failedParts && shelves.none { mine -> mine.title == it.title } }
+        val order = previous.shelves.map { it.title }
+        return copy(
+            likedSongs = if (LIKED_PART in failedParts) previous.likedSongs else likedSongs,
+            librarySongs = if (SONGS_PART in failedParts) previous.librarySongs else librarySongs,
+            shelves = (shelves + kept).sortedBy { shelf -> order.indexOf(shelf.title).let { if (it < 0) Int.MAX_VALUE else it } },
+            failedParts = emptySet(),
+        )
+    }
+
+    companion object {
+        const val LIKED_PART = "liked"
+        const val SONGS_PART = "songs"
+    }
 }
 
 /** A browsed album / artist / playlist page. */
