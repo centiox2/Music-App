@@ -99,6 +99,7 @@ private val TOPICS: List<SettingsTopic> = listOf(
     SettingsTopic("Match versions", Playback, "Queue"),
     SettingsTopic("Stop when the app is closed", Playback, "Queue", "swipe away"),
     SettingsTopic("Automix", Playback, "Transitions", "crossfade dj blend"),
+    SettingsTopic("Mix album tracks", Playback, "Transitions", "automix gapless album"),
     SettingsTopic("Normalize volume", Playback, "Sound", "loudness"),
     SettingsTopic("Dolby Atmos", Playback, "Sound"),
     SettingsTopic("Spatial audio", Playback, "Sound", "headphones"),

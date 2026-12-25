@@ -69,6 +69,7 @@ fun PlaybackSettingsScreen() {
     val stopOnClose by AppSettings.stopOnTaskRemoved.collectAsStateWithLifecycle()
     val smartFade by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
     val automix by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
+    val sameAlbum by AppSettings.automixSameAlbum.collectAsStateWithLifecycle()
     val offOnSpeaker by AppSettings.loudnessOffOnSpeaker.collectAsStateWithLifecycle()
     val normalize by AppSettings.loudnessNormalization.collectAsStateWithLifecycle()
     val atmos by AppSettings.dolbyAtmos.collectAsStateWithLifecycle()
@@ -114,6 +115,8 @@ fun PlaybackSettingsScreen() {
                         AutomixPerformanceMode.entries.indexOf(automix),
                     ) { AppSettings.setAutomixPerformanceMode(AutomixPerformanceMode.entries[it]) }
                 }
+                CardDivider()
+                SwitchRow("Mix album tracks", sameAlbum, AppSettings::setAutomixSameAlbum, subtitle = "Also blend two songs in a row from one album. Off plays an album gapless, as it was mastered")
             }
         }
         GroupLabel("Sound")
