@@ -246,10 +246,12 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // one to hand — see SpotifyToken's doc for why.
         SpotifyToken.init(this)
         startupMark("SpotifyToken.init")
-        // A sideloaded update is just a new APK over the old one, so app data —
-        // including whatever the old build left in the image cache — survives
-        // it untouched. Wipe that on the first launch of a higher versionCode so
-        // a format change between builds can't serve stale bytes.
+        // A sideloaded update is just a new APK over the old one, so app data
+        // survives it untouched. The image cache used to be wiped here on the
+        // first launch of a higher versionCode; it holds the servers' own bytes,
+        // which no build changes the format of, and wiping it made every cover
+        // download again after each update (and go blank if that launch was
+        // offline). Only the in-memory copy is dropped now.
         //
         // The song cache is deliberately *not* wiped here any more. It is the
         // Cached songs folder and what plays offline, and clearing it on every
@@ -259,7 +261,6 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         if (AppSettings.consumeVersionUpdate(BuildConfig.VERSION_CODE)) {
             SingletonImageLoader.get(this).let { loader ->
                 loader.memoryCache?.clear()
-                loader.diskCache?.clear()
             }
         }
         recordInit.join()
@@ -287,6 +288,8 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // wait for, and the age guard means nothing in flight can match.
         CoroutineScope(Dispatchers.IO).launch {
             Downloads.reclaimOrphanedPackages(this@BitChordApplication)
+            // Before the sweep, so a cover saved now is already referenced by its record.
+            runCatching { Downloads.backfillArtwork(this@BitChordApplication) }
             Downloads.reclaimOrphanedArtwork(this@BitChordApplication)
         }
         // Listens queued before the app was killed go out now rather than
@@ -373,6 +376,8 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             .components {
                 // A downloaded song's cover from its saved copy, at any size, online or not.
                 add(com.music.bitchord.data.DownloadedArtwork())
+                // Offline: the same cover at another size from the image cache.
+                add(com.music.bitchord.data.OfflineArtworkFallback())
                 add(WebDavCoilAuth())
                 // A larger YouTube cover than the video has 404s; this
                 // falls back to the size every video has. See the class.

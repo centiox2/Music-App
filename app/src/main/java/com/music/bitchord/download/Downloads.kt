@@ -194,6 +194,8 @@ object Downloads {
         _collections.value = runCatching {
             json.decodeFromString(collectionSerializer, prefs.getString(KEY_SAVED_COLLECTIONS, null) ?: "{}")
         }.getOrDefault(emptyMap())
+        // Ready before the first cover is asked for.
+        currentArtworkIndex()
 
         val restored = DownloadJobCodec.decode(prefs.getString(KEY_PENDING_JOBS, null))
         if (restored.isNotEmpty()) {
@@ -855,29 +857,35 @@ object Downloads {
         // is both, and an album page's rows are neither.
         val album = fetched.albumName?.takeIf { it.isNotBlank() }
             ?: asked.albumName?.takeIf { it.isNotBlank() }
+        // Adopting a file already on disk, or a recovery pass, has no freshly fetched cover:
+        // keep the one an earlier pass saved instead of overwriting it with the online
+        // address, which is what made a re-downloaded song's cover go blank offline.
+        val previous = ids.mapNotNull { _savedMetadata.value[it] }
+        val keptArtwork = previous.firstNotNullOfOrNull { it.thumbnailUrl?.takeIf(::isLocalArtwork) }
+        val keptRemote = previous.firstNotNullOfOrNull { it.remoteThumbnailUrl }
         val metaAsked = SavedSongMetadata(
             videoId = asked.videoId,
             title = asked.title,
             artist = asked.artist,
-            thumbnailUrl = savedArtwork ?: artworkUri ?: asked.thumbnailUrl,
+            thumbnailUrl = savedArtwork ?: artworkUri ?: keptArtwork ?: asked.thumbnailUrl,
             durationText = asked.durationText,
             albumName = album,
             uri = uri.toString(),
             downloadFormat = downloadFormat,
             dateAddedSeconds = dateAddedSeconds,
-            remoteThumbnailUrl = asked.thumbnailUrl?.takeIf { it.startsWith("http") },
+            remoteThumbnailUrl = asked.thumbnailUrl?.takeIf { it.startsWith("http") } ?: keptRemote,
         )
         val metaFetched = SavedSongMetadata(
             videoId = fetched.videoId,
             title = fetched.title,
             artist = fetched.artist,
-            thumbnailUrl = savedArtwork ?: artworkUri ?: fetched.thumbnailUrl,
+            thumbnailUrl = savedArtwork ?: artworkUri ?: keptArtwork ?: fetched.thumbnailUrl,
             durationText = fetched.durationText,
             albumName = album,
             uri = uri.toString(),
             downloadFormat = downloadFormat,
             dateAddedSeconds = dateAddedSeconds,
-            remoteThumbnailUrl = fetched.thumbnailUrl?.takeIf { it.startsWith("http") },
+            remoteThumbnailUrl = fetched.thumbnailUrl?.takeIf { it.startsWith("http") } ?: keptRemote,
         )
         record(
             saved = { it + ids.associateWith { id -> uri.toString() } },
@@ -903,6 +911,8 @@ object Downloads {
     ) {
         val savedMap = _saved.updateAndGet(saved)
         val metaMap = _savedMetadata.updateAndGet(meta)
+        // Rebuilt here, on the recording thread, so the image loader's lookup never has to.
+        currentArtworkIndex()
         if (!::prefs.isInitialized) return
         synchronized(recordLock) {
             prefs.edit()
@@ -1054,36 +1064,167 @@ object Downloads {
     @Volatile private var artworkIndex: Map<String, String> = emptyMap()
 
     /**
+     * Online addresses seen this session for a downloaded song (artwork key to the saved
+     * cover), beyond the one recorded with it. A song downloaded from an album page and listed
+     * later from a playlist or the queue arrives with a different cover address, and songs
+     * downloaded before the address was recorded have none at all; [learnArtwork] fills this.
+     */
+    private val learnedArtwork = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val learning: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /**
      * The saved cover for an online cover address, when a downloaded song had it: matched by
      * video id for YouTube thumbnails and by the image's base address (any size) otherwise.
      * Lets every list, the player and the notification show downloaded songs' covers offline.
+     *
+     * Called from the image loader's interceptor, which Coil runs on the thread that asked
+     * (the main thread for anything Compose draws), so this is only map lookups: the index is
+     * rebuilt where the record changes ([record], [init]), not here.
      */
     fun savedArtworkFor(url: String): String? {
         if (!url.startsWith("http")) return null
+        val key = artworkKey(url) ?: return null
+        return currentArtworkIndex()[key] ?: learnedArtwork[key]
+    }
+
+    private fun currentArtworkIndex(): Map<String, String> {
         val metadata = _savedMetadata.value
         if (artworkIndexSource !== metadata) {
-            val index = HashMap<String, String>()
-            for (m in metadata.values) {
-                val local = m.thumbnailUrl?.takeIf(::isLocalArtwork) ?: continue
-                index["vid:" + m.videoId] = local
-                m.remoteThumbnailUrl?.let { artworkKey(it) }?.let { index[it] = local }
-            }
-            artworkIndex = index
+            artworkIndex = buildArtworkIndex(metadata.values)
             artworkIndexSource = metadata
         }
-        val key = artworkKey(url) ?: return null
-        return artworkIndex[key]
+        return artworkIndex
+    }
+
+    /**
+     * Tell the cover lookup that [url] is how [videoId] is being shown right now.
+     *
+     * Rows, the queue and the player know which song a cover address belongs to, but the image
+     * loader only sees the address. A downloaded song shown under an address its record lacks
+     * (an older download, or the same song listed from another page) is matched from here on,
+     * and a record with no online address at all keeps this one for next time. Cheap enough
+     * for composition: two map lookups when there is nothing to learn.
+     */
+    fun learnArtwork(videoId: String?, url: String?) {
+        if (videoId == null || url == null || !url.startsWith("http")) return
+        val meta = _savedMetadata.value[videoId] ?: return
+        val local = meta.thumbnailUrl?.takeIf(::isLocalArtwork) ?: return
+        val key = artworkKey(url) ?: return
+        if (learnedArtwork[key] == local || currentArtworkIndex()[key] == local) return
+        learnedArtwork[key] = local
+        if (meta.remoteThumbnailUrl == null && learning.add(videoId)) {
+            // Persisting encodes the whole record: never on the caller's (UI) thread.
+            enqueueScope.launch {
+                record(
+                    saved = { it },
+                    meta = { current ->
+                        val m = current[videoId]
+                        if (m == null || m.remoteThumbnailUrl != null) current
+                        else current + (videoId to m.copy(remoteThumbnailUrl = url))
+                    },
+                )
+            }
+        }
+    }
+
+    /**
+     * Give every downloaded song a cover saved on the device.
+     *
+     * Songs downloaded before covers were saved beside them (or whose cover fetch failed, or
+     * whose saved file is gone) still pointed at the online picture, so offline they had none
+     * and online the lists fetched it again. Runs once per launch, off the startup path; a
+     * song whose cover can't be fetched now is tried again next launch.
+     */
+    suspend fun backfillArtwork(context: Context) = withContext(Dispatchers.IO) {
+        val repairs = artworkRepairs(_savedMetadata.value.values) { local ->
+            val path = local.toUri().path
+            path != null && File(path).isFile
+        }
+        if (repairs.isEmpty()) return@withContext
+        var fixed = 0
+        var failuresInARow = 0
+        for ((source, videoIds) in repairs.groupBy({ it.source }, { it.videoId })) {
+            // Offline, or YouTube refusing: stop rather than spend the launch on timeouts.
+            if (failuresInARow >= 5) break
+            val local = runCatching { MediaTagger.cacheArtwork(context, source) }.getOrNull()
+            if (local == null) {
+                failuresInARow++
+                continue
+            }
+            failuresInARow = 0
+            fixed += videoIds.size
+            record(
+                saved = { it },
+                meta = { current -> withRepairedArtwork(current, videoIds, source, local) },
+            )
+        }
+        Log.d(TAG, "saved covers for $fixed of ${repairs.size} downloaded song(s) missing one")
     }
 
     /** The same cover at any size gets the same key. */
     internal fun artworkKey(url: String): String? {
-        val bare = url.substringBefore('?')
-        val host = bare.substringAfter("://").substringBefore('/')
+        val bare = url.substringBefore('?').substringBefore('#')
+        val host = bare.substringAfter("://").substringBefore('/').substringBefore(':').lowercase()
         return when {
-            host.endsWith("ytimg.com") -> bare.substringAfter("/vi/", "").substringBefore('/').takeIf { it.isNotEmpty() }?.let { "vid:$it" }
+            host.endsWith("ytimg.com") || host == "img.youtube.com" -> YT_VIDEO_PATH.find(bare)?.groupValues?.get(1)?.let { "vid:$it" }
             host.endsWith("googleusercontent.com") || host.endsWith("ggpht.com") -> "img:" + bare.substringBefore('=')
             else -> "url:$bare"
         }
+    }
+
+    /** `/vi/<id>/…` and `/vi_webp/<id>/…`, YouTube's two thumbnail paths. */
+    private val YT_VIDEO_PATH = Regex("""/vi(?:_webp)?/([A-Za-z0-9_-]+)/""")
+
+    /** Each downloaded song's keys (its video id and its recorded online address) to its saved cover. */
+    internal fun buildArtworkIndex(entries: Collection<SavedSongMetadata>): Map<String, String> {
+        val index = HashMap<String, String>()
+        for (m in entries) {
+            val local = m.thumbnailUrl?.takeIf(::isLocalArtwork) ?: continue
+            index["vid:" + m.videoId] = local
+            m.remoteThumbnailUrl?.let { artworkKey(it) }?.let { index[it] = local }
+        }
+        return index
+    }
+
+    internal data class ArtworkRepair(val videoId: String, val source: String)
+
+    /**
+     * Which downloaded songs need their cover saved, and from where: those still naming an
+     * online cover, and those whose saved file ([localExists] false) is gone. A song with no
+     * online address to fetch from is left alone.
+     */
+    internal fun artworkRepairs(
+        entries: Collection<SavedSongMetadata>,
+        localExists: (String) -> Boolean,
+    ): List<ArtworkRepair> = entries.mapNotNull { m ->
+        val thumb = m.thumbnailUrl
+        val needed = when {
+            thumb == null -> true
+            thumb.startsWith("http") -> true
+            // A content:// cover is the system's to keep; only our own files can go missing.
+            thumb.startsWith("file:") -> !localExists(thumb)
+            else -> false
+        }
+        if (!needed) return@mapNotNull null
+        val source = m.remoteThumbnailUrl ?: thumb?.takeIf { it.startsWith("http") } ?: return@mapNotNull null
+        ArtworkRepair(m.videoId, source)
+    }
+
+    /** [current] with [videoIds] pointing at the freshly saved [local] copy of [source]. */
+    internal fun withRepairedArtwork(
+        current: Map<String, SavedSongMetadata>,
+        videoIds: Collection<String>,
+        source: String,
+        local: String,
+    ): Map<String, SavedSongMetadata> {
+        var out = current
+        for (id in videoIds) {
+            val m = out[id] ?: continue
+            // A content:// cover is the system's own and still there.
+            if (m.thumbnailUrl?.startsWith("content:") == true) continue
+            out = out + (id to m.copy(thumbnailUrl = local, remoteThumbnailUrl = m.remoteThumbnailUrl ?: source))
+        }
+        return out
     }
 
     /** Which of [uris] still have a file behind them (MediaStore ones asked in one query). */

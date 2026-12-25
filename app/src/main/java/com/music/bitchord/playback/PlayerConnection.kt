@@ -779,6 +779,9 @@ private fun Song.pickedMixQuery(configId: String): String {
 
 fun Song.toMediaItem(): MediaItem {
     val sourceTrack = SourceRegistry.parseTrackKey(videoId)
+    // The player, notification, lock screen and widget only see this cover's address: tell
+    // the cover lookup it is this song's, so a downloaded song's saved cover is used for it.
+    Downloads.learnArtwork(videoId, thumbnailUrl)
     // A row from search or a playlist carries no file of its own, but the track
     // may still be on disk from a download — see [Downloads.saved].
     //

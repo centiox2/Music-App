@@ -118,7 +118,9 @@ fun Cover(
     val c = Glow.colors
     val density = androidx.compose.ui.platform.LocalDensity.current
     // A list row's thumbnail was fetched at 544px (a 1280px frame for a video's) to show at ~150.
-    val fetchPx = if (px > 0) px else with(density) { (size.toPx() * 1.25f).toInt().coerceIn(120, 544) }
+    // Rounded up to one of a few sizes, so rows and cards of slightly different sizes share one
+    // cached copy of a cover instead of each fetching (and, offline, missing) its own.
+    val fetchPx = if (px > 0) px else with(density) { coverFetchPx(size.toPx()) }
     // Large covers sit on a soft shadow; list-row thumbnails stay flat.
     val shadowed = size >= 120.dp
     Box(
@@ -136,6 +138,14 @@ fun Cover(
         }
     }
 }
+
+/** The pixel size [Cover] fetches for a cover drawn [drawnPx] wide: a little to spare, in a few steps. */
+internal fun coverFetchPx(drawnPx: Float): Int {
+    val wanted = (drawnPx * 1.25f).toInt()
+    return COVER_FETCH_STEPS.firstOrNull { it >= wanted } ?: COVER_FETCH_STEPS.last()
+}
+
+private val COVER_FETCH_STEPS = listOf(160, 240, 360, 544)
 
 /** Same as [Cover] but filling the width it is given, square. */
 @Composable
@@ -729,6 +739,9 @@ fun SongRow(
         if (leading != null) {
             leading()
         } else {
+            // A downloaded song listed under an address its record lacks still finds its saved cover.
+            val rowVideoId = videoId ?: song?.videoId
+            remember(rowVideoId, artworkUrl) { com.music.bitchord.download.Downloads.learnArtwork(rowVideoId, artworkUrl) }
             Box(contentAlignment = Alignment.Center) {
                 Cover(artworkUrl, size = coverSize, shape = if (circleCover) CircleShape else RoundedCornerShape(8.dp))
                 // The same mark everywhere a playing track is listed: bars over a dimmed cover.
