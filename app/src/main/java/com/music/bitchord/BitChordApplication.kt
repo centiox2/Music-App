@@ -20,6 +20,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import okhttp3.OkHttpClient
 import com.music.bitchord.auth.AuthStore
 import com.music.bitchord.data.DebugLog
+import com.music.bitchord.data.Http
 import com.music.bitchord.data.YouTubeThumbnailFallback
 import androidx.appcompat.app.AppCompatDelegate
 import com.music.bitchord.data.canvas.CanvasCache
@@ -89,6 +90,9 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         startupMark("com.music.bitchord.data.AppLog.install")
         AndroidStreamHooks.installEarly()
         startupMark("AndroidStreamHooks.installEarly")
+        // BitChord Connect: the desktop app on the same network finds this phone while the
+        // process is up (only once turned on). Keys are read lazily off disk here.
+        com.music.bitchord.connect.LanConnect.init(this)
         // The shared data layer (lyrics, the YouTube Music client) logs to logcat on every
         // build, so the in-app log (Settings → Logs) has what happened there too.
         DebugLog.sink = DebugLog.Sink { level, tag, message, error ->
@@ -123,6 +127,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // stream resolution is authenticated from the first play onwards.
         authStore = AuthStore(this)
         startupMark("AuthStore")
+        com.music.bitchord.data.discord.SuperProperties.init(this)
         // Opened off the main thread, alongside everything below: none of these
         // reads a setting or the session, and between them they are the slowest
         // opens at startup — SourceRegistry's encrypted store most of all.
@@ -191,6 +196,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         ScrobbleRetry.install(this)
         // After AppSettings: fetches Automix's models as soon as Automix is on,
         // rather than waiting for the first song it would mix.
+        com.music.bitchord.playback.karaoke.KaraokeDevice.install(this)
         com.music.bitchord.playback.smart.AutomixModels.install(this)
         // Before anything resolves a track: an addon with `checkValidLossless`
         // is gated on this, and the gate reads "no" until it has looked.
@@ -341,13 +347,18 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
     }
 
     private val coilHttpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        // Artwork follows the same proxy route as the music it illustrates.
+        // The transport client, since WebDAV covers carry their credential
+        // per request (WebDavCoilAuth); and a dispatcher of its own, as
+        // before, so a screen of artwork never queues audio requests.
+        Http.transportClient.newBuilder()
+            .dispatcher(okhttp3.Dispatcher())
             .addInterceptor { chain ->
                 chain.proceed(
                     chain.request().newBuilder()
                         .header(
                             "User-Agent",
-                            "BitChord/${BuildConfig.VERSION_NAME} (Android; +https://github.com/kushagrasinghx/BitChord)",
+                            "BitChord/${BuildConfig.VERSION_NAME} (Android; +https://github.com/TeamBitChord/BitChord)",
                         )
                         .build(),
                 )

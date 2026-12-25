@@ -1785,7 +1785,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val shelves = withTimeoutOrNull(8_000L) { _home.first { it !is UiState.Loading } }
             .let { (it as? UiState.Success)?.data.orEmpty() }
         return try {
-            TopPicks.build(shelves, localTaste())
+            TopPicks.build(shelves, localTaste())?.picks
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

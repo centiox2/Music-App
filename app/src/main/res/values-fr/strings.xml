@@ -1624,4 +1624,14 @@
     <string name="replay_year_summary_minutes">Minutes écoutées</string>
     <string name="replay_year_mute">Couper le son de la story</string>
     <string name="replay_year_unmute">Réactiver le son de la story</string>
+    <string name="auto_local_permission_subtitle">Ouvrez BitChord sur votre téléphone pour l’autoriser</string>
+    <string name="auto_local_permission_title">Autorisez l’accès à la musique de votre téléphone</string>
+    <string name="auto_party_ended">La session est terminée</string>
+    <string name="auto_party_leave_confirm">Appuyez à nouveau pour quitter</string>
+    <string name="connect_addon_added">%1$s ajoutée</string>
+    <string name="connect_addon_already">%1$s est déjà présente</string>
+    <string name="connect_addon_failed">Impossible d’ajouter %1$s</string>
+    <string name="connect_now_playing_here">Lecture ici, depuis %1$s</string>
+    <string name="connect_track_not_portable">Ce titre ne peut pas être lu sur %1$s</string>
+    <string name="episodes">Épisodes</string>
 </resources>

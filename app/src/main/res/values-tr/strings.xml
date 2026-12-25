@@ -1575,4 +1575,14 @@
     <string name="replay_year_summary_minutes">Dinlenen dakika</string>
     <string name="replay_year_mute">Hikâyenin sesini kapat</string>
     <string name="replay_year_unmute">Hikâyenin sesini aç</string>
+    <string name="auto_local_permission_subtitle">İzin vermek için telefonunda BitChord’u aç</string>
+    <string name="auto_local_permission_title">Telefonundaki müziklere erişime izin ver</string>
+    <string name="auto_party_ended">Parti sona erdi</string>
+    <string name="auto_party_leave_confirm">Ayrılmak için tekrar dokunun</string>
+    <string name="connect_addon_added">%1$s eklendi</string>
+    <string name="connect_addon_already">%1$s zaten burada</string>
+    <string name="connect_addon_failed">%1$s eklenemedi</string>
+    <string name="connect_now_playing_here">%1$s cihazından burada çalınıyor</string>
+    <string name="connect_track_not_portable">Bu parça %1$s cihazında çalınamıyor</string>
+    <string name="episodes">Bölümler</string>
 </resources>

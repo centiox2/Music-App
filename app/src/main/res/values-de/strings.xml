@@ -1618,4 +1618,14 @@
     <string name="replay_year_summary_minutes">Gehörte Minuten</string>
     <string name="replay_year_mute">Story stummschalten</string>
     <string name="replay_year_unmute">Story-Ton einschalten</string>
+    <string name="auto_local_permission_subtitle">Öffne BitChord auf deinem Handy, um ihn zu erlauben</string>
+    <string name="auto_local_permission_title">Zugriff auf Musik auf deinem Handy erlauben</string>
+    <string name="auto_party_ended">Die Party ist vorbei</string>
+    <string name="auto_party_leave_confirm">Zum Verlassen erneut tippen</string>
+    <string name="connect_addon_added">%1$s hinzugefügt</string>
+    <string name="connect_addon_already">%1$s ist bereits vorhanden</string>
+    <string name="connect_addon_failed">%1$s konnte nicht hinzugefügt werden</string>
+    <string name="connect_now_playing_here">Wiedergabe hier, von %1$s</string>
+    <string name="connect_track_not_portable">Dieser Titel kann auf %1$s nicht abgespielt werden</string>
+    <string name="episodes">Folgen</string>
 </resources>

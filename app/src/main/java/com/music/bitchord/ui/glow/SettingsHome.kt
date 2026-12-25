@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Palette
@@ -73,6 +74,7 @@ private data class SettingsTopic(
 private val Appearance = SettingsArea("Appearance", Icons.Rounded.Palette, Color(0xFFE0569B), Route.SettingsTheme)
 private val Playback = SettingsArea("Playback & audio", Icons.Rounded.PlayCircle, Color(0xFFF27A3A), Route.SettingsPlaybackOptions)
 private val Lyrics = SettingsArea("Lyrics", Icons.Rounded.Lyrics, Color(0xFF8C6CF2), Route.SettingsLyrics)
+private val LockScreen = SettingsArea("Lock screen", Icons.Rounded.Lock, Color(0xFF5B6CF0), Route.SettingsLockScreen)
 private val Library = SettingsArea("Library & downloads", Icons.Rounded.CloudDownload, Color(0xFF2FA7D9), Route.SettingsStorage)
 private val Scrobbling = SettingsArea("Scrobbling", Icons.Rounded.Podcasts, Color(0xFFD9443C), Route.SettingsLastFm)
 private val Privacy = SettingsArea("Privacy & backup", Icons.Rounded.Shield, Color(0xFF3FAF6C), Route.SettingsPrivacy)
@@ -121,6 +123,12 @@ private val TOPICS: List<SettingsTopic> = listOf(
     SettingsTopic("Lyrics translation", Lyrics, "Translation", "translate ai deepl openrouter google language"),
     SettingsTopic("Romanization", Lyrics, "Romanization", "japanese korean chinese latin"),
     SettingsTopic("Clear saved lyrics", Lyrics, "Saved lyrics"),
+    SettingsTopic("Lock screen player", LockScreen, "Lock screen", "keyguard locked screen off overlay"),
+    SettingsTopic("Show while paused", LockScreen, "Lock screen"),
+    SettingsTopic("Large clock", LockScreen, "Lock screen", "time"),
+    SettingsTopic("Large artwork", LockScreen, "Lock screen", "cover"),
+    SettingsTopic("Torch and Sonder buttons", LockScreen, "Lock screen", "flashlight quick actions"),
+    SettingsTopic("Keep screen awake", LockScreen, "Lock screen", "timeout battery"),
     SettingsTopic("Sync now", Library, "Your library", "account playlists likes"),
     SettingsTopic("Sync automatically", Library, "Your library"),
     SettingsTopic("Manage downloads", Library, "Downloads", "offline"),
@@ -194,6 +202,7 @@ fun SettingsScreen() {
     val listenBrainz by AppSettings.listenBrainzEnabled.collectAsStateWithLifecycle()
     val wifiOnly by AppSettings.wifiOnlyDownloads.collectAsStateWithLifecycle()
     val lowMemory by AppSettings.lowMemoryMode.collectAsStateWithLifecycle()
+    val lockScreenOn by AppSettings.lockScreenPlayer.collectAsStateWithLifecycle()
     val pauseListen by GlowPrefs.pauseListenHistory.collectAsStateWithLifecycle()
     val lyricsStyle = com.metrolist.shared.settings.Settings.shared.lyricsAnimationStyle
     var query by remember { mutableStateOf("") }
@@ -267,6 +276,7 @@ fun SettingsScreen() {
                 ).joinToString(" · "),
                 Playback to listOfNotNull(wifiQuality.label, if (smartFade) "Automix" else null, if (autoplay) "Autoplay" else null).joinToString(" · "),
                 Lyrics to "${ANIMATION_LABELS[lyricsStyle] ?: lyricsStyle} animation · sources, translation",
+                LockScreen to (if (lockScreenOn) "On" else "Off"),
             ),
         )
         Spacer(Modifier.height(14.dp))

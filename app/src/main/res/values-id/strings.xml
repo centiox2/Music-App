@@ -1589,4 +1589,14 @@
     <string name="replay_year_summary_minutes">Menit didengarkan</string>
     <string name="replay_year_mute">Bisukan cerita</string>
     <string name="replay_year_unmute">Bunyikan cerita</string>
+    <string name="auto_local_permission_subtitle">Buka BitChord di ponsel untuk mengizinkannya</string>
+    <string name="auto_local_permission_title">Izinkan akses ke musik di ponsel</string>
+    <string name="auto_party_ended">Pesta telah berakhir</string>
+    <string name="auto_party_leave_confirm">Ketuk lagi untuk keluar</string>
+    <string name="connect_addon_added">%1$s ditambahkan</string>
+    <string name="connect_addon_already">%1$s sudah ada di sini</string>
+    <string name="connect_addon_failed">Tidak bisa menambahkan %1$s</string>
+    <string name="connect_now_playing_here">Diputar di sini, dari %1$s</string>
+    <string name="connect_track_not_portable">Lagu ini tidak bisa diputar di %1$s</string>
+    <string name="episodes">Episode</string>
 </resources>

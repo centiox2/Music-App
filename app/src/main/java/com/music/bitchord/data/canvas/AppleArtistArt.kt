@@ -39,8 +39,6 @@ data class AppleArtistArt(
     val keyColor: Int?,
 )
 
-/** Apple's colours for this artist, in the form the palette takes. */
-
 /**
  * Finds [AppleArtistArt] from nothing but an artist's name.
  *

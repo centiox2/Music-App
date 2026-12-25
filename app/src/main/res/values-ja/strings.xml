@@ -1590,4 +1590,14 @@
     <string name="replay_year_summary_minutes">再生時間（分）</string>
     <string name="replay_year_mute">ストーリーをミュート</string>
     <string name="replay_year_unmute">ストーリーのミュートを解除</string>
+    <string name="auto_local_permission_subtitle">スマートフォンで BitChord を開いて許可してください</string>
+    <string name="auto_local_permission_title">スマートフォンの音楽へのアクセスを許可してください</string>
+    <string name="auto_party_ended">パーティーは終了しました</string>
+    <string name="auto_party_leave_confirm">もう一度タップして退出</string>
+    <string name="connect_addon_added">%1$sを追加しました</string>
+    <string name="connect_addon_already">%1$sはすでに追加されています</string>
+    <string name="connect_addon_failed">%1$sを追加できませんでした</string>
+    <string name="connect_now_playing_here">%1$sからここで再生中</string>
+    <string name="connect_track_not_portable">この曲は%1$sで再生できません</string>
+    <string name="episodes">エピソード</string>
 </resources>

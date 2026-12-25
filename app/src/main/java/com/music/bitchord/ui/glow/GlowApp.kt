@@ -391,6 +391,7 @@ private fun GlowRoot(state: GlowState) {
                     is Route.LogView -> LogViewScreen(route.path, route.title)
                     Route.SettingsStorage -> StorageScreen()
                     Route.SettingsLastFm -> LastFmScreen()
+                    Route.SettingsLockScreen -> LockScreenSettingsScreen()
                     Route.SettingsPlayback -> StreamingQualityScreen()
                     Route.Equalizer -> EqualizerScreen()
                     Route.JoinSession -> JoinSessionScreen()
@@ -403,7 +404,7 @@ private fun GlowRoot(state: GlowState) {
         // Mini player + tabs, hidden on the full-screen pages that don't show them.
         val chromeHidden = state.top in setOf(
             Route.Settings, Route.SettingsTheme, Route.SettingsLyrics, Route.SettingsStorage,
-            Route.SettingsLastFm, Route.SettingsPlayback, Route.Equalizer, Route.JoinSession,
+            Route.SettingsLastFm, Route.SettingsLockScreen, Route.SettingsPlayback, Route.Equalizer, Route.JoinSession,
             Route.SettingsTranslation, Route.SettingsPlaybackOptions, Route.SettingsPrivacy, Route.SettingsBackup,
             Route.SettingsLogs, Route.SettingsPerformance, Route.SettingsLyricsSources, Route.SettingsLyricsRomanization,
         ) || state.top is Route.EditPlaylist || state.top is Route.LogView || state.top is Route.Discography

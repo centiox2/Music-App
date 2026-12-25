@@ -255,7 +255,7 @@ private fun PaneSwitcher(
  * taken from the artwork, or the still glow when that's turned off.
  */
 @Composable
-private fun PlayerBackdrop(song: Song) {
+internal fun PlayerBackdrop(song: Song) {
     val c = Glow.colors
     val liquid by GlowPrefs.liquidBackground.collectAsStateWithLifecycle()
     val fromArtwork by GlowPrefs.glowFromArtwork.collectAsStateWithLifecycle()

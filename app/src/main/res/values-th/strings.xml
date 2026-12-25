@@ -1595,4 +1595,14 @@
     <string name="replay_year_summary_minutes">จำนวนนาทีที่ฟัง</string>
     <string name="replay_year_mute">ปิดเสียงสตอรี่</string>
     <string name="replay_year_unmute">เปิดเสียงสตอรี่</string>
+    <string name="auto_local_permission_subtitle">เปิด BitChord ในโทรศัพท์เพื่ออนุญาต</string>
+    <string name="auto_local_permission_title">อนุญาตให้เข้าถึงเพลงในโทรศัพท์</string>
+    <string name="auto_party_ended">ปาร์ตี้จบแล้ว</string>
+    <string name="auto_party_leave_confirm">แตะอีกครั้งเพื่อออก</string>
+    <string name="connect_addon_added">เพิ่ม %1$s แล้ว</string>
+    <string name="connect_addon_already">มี %1$s อยู่แล้ว</string>
+    <string name="connect_addon_failed">เพิ่ม %1$s ไม่ได้</string>
+    <string name="connect_now_playing_here">กำลังเล่นที่นี่ จาก %1$s</string>
+    <string name="connect_track_not_portable">เล่นเพลงนี้บน %1$s ไม่ได้</string>
+    <string name="episodes">ตอน</string>
 </resources>

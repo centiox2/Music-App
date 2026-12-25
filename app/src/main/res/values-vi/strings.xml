@@ -1529,4 +1529,14 @@
     <string name="replay_year_summary_minutes">Số phút đã nghe</string>
     <string name="replay_year_mute">Tắt tiếng câu chuyện</string>
     <string name="replay_year_unmute">Bật tiếng câu chuyện</string>
+    <string name="auto_local_permission_subtitle">Mở BitChord trên điện thoại để cho phép</string>
+    <string name="auto_local_permission_title">Cho phép truy cập nhạc trên điện thoại</string>
+    <string name="auto_party_ended">Bữa tiệc đã kết thúc</string>
+    <string name="auto_party_leave_confirm">Nhấn lại để rời đi</string>
+    <string name="connect_addon_added">Đã thêm %1$s</string>
+    <string name="connect_addon_already">%1$s đã có ở đây</string>
+    <string name="connect_addon_failed">Không thể thêm %1$s</string>
+    <string name="connect_now_playing_here">Đang phát tại đây, từ %1$s</string>
+    <string name="connect_track_not_portable">Không thể phát bài này trên %1$s</string>
+    <string name="episodes">Tập</string>
 </resources>

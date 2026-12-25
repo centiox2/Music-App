@@ -1651,4 +1651,14 @@
     <string name="replay_year_summary_minutes">דקות האזנה</string>
     <string name="replay_year_mute">השתקת הסיפור</string>
     <string name="replay_year_unmute">ביטול השתקת הסיפור</string>
+    <string name="auto_local_permission_subtitle">פתחו את BitChord בטלפון כדי לאפשר זאת</string>
+    <string name="auto_local_permission_title">יש לאפשר גישה למוזיקה בטלפון</string>
+    <string name="auto_party_ended">המסיבה הסתיימה</string>
+    <string name="auto_party_leave_confirm">יש להקיש שוב כדי לצאת</string>
+    <string name="connect_addon_added">%1$s נוסף</string>
+    <string name="connect_addon_already">%1$s כבר נמצא כאן</string>
+    <string name="connect_addon_failed">לא ניתן להוסיף את %1$s</string>
+    <string name="connect_now_playing_here">מתנגן כאן, מ-%1$s</string>
+    <string name="connect_track_not_portable">לא ניתן לנגן את הרצועה הזו ב-%1$s</string>
+    <string name="episodes">פרקים</string>
 </resources>

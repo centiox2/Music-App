@@ -1499,4 +1499,14 @@
     <string name="replay_year_summary_minutes">Minutes listened</string>
     <string name="replay_year_mute">Mute the story</string>
     <string name="replay_year_unmute">Unmute the story</string>
+    <string name="auto_local_permission_subtitle">Open BitChord on your phone to allow it</string>
+    <string name="auto_local_permission_title">Allow access to music on your phone</string>
+    <string name="auto_party_ended">The party has ended</string>
+    <string name="auto_party_leave_confirm">Tap again to leave</string>
+    <string name="connect_addon_added">Added %1$s</string>
+    <string name="connect_addon_already">%1$s is already here</string>
+    <string name="connect_addon_failed">Couldn\'t add %1$s</string>
+    <string name="connect_now_playing_here">Playing here, from %1$s</string>
+    <string name="connect_track_not_portable">This track can\'t play on %1$s</string>
+    <string name="episodes">Episodes</string>
 </resources>

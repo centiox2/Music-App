@@ -73,6 +73,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -458,6 +459,86 @@ fun StreamingQualityScreen() {
     }
 }
 
+// ---- Lock screen ----
+
+/**
+ * The lock screen player (BitChord v1.12's feature, Sonder's own screen): off by default, and
+ * switched on only once "Display over other apps" (and MIUI's two lock screen switches) are
+ * granted, so coming back from the system page without granting it leaves it off.
+ */
+@Composable
+fun LockScreenSettingsScreen() {
+    val c = Glow.colors
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val on by AppSettings.lockScreenPlayer.collectAsStateWithLifecycle()
+    val whenPaused by AppSettings.lockScreenWhenPaused.collectAsStateWithLifecycle()
+    val largeClock by AppSettings.lockScreenLargeClock.collectAsStateWithLifecycle()
+    val largeArt by AppSettings.lockScreenTallArtwork.collectAsStateWithLifecycle()
+    val quickActions by AppSettings.lockScreenQuickActions.collectAsStateWithLifecycle()
+    val keepAwake by AppSettings.lockScreenKeepAwake.collectAsStateWithLifecycle()
+    var access by remember { mutableStateOf(com.music.bitchord.ui.lockscreen.LockScreenAccess.granted(context)) }
+    // Wanted on, still waiting for the access the system page grants.
+    var pendingOn by remember { mutableStateOf(false) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                access = com.music.bitchord.ui.lockscreen.LockScreenAccess.granted(context)
+                if (pendingOn && access) AppSettings.setLockScreenPlayer(true)
+                if (access) pendingOn = false
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val setOn: (Boolean) -> Unit = { want ->
+        when {
+            !want -> { pendingOn = false; AppSettings.setLockScreenPlayer(false) }
+            access -> AppSettings.setLockScreenPlayer(true)
+            else -> { pendingOn = true; com.music.bitchord.ui.lockscreen.LockScreenAccess.openNextMissing(context) }
+        }
+    }
+
+    SettingsPage("Lock screen") {
+        GlassCard(Modifier.padding(horizontal = 20.dp)) {
+            SwitchRow(
+                "Lock screen player",
+                on,
+                setOn,
+                subtitle = "The song full screen over the lock screen while music plays. Swipe up to unlock",
+            )
+        }
+        if (!access) {
+            Spacer(Modifier.height(10.dp))
+            GlassCard(Modifier.padding(horizontal = 20.dp)) {
+                SettingRow(
+                    "Allow access",
+                    subtitle = "Needs \"Display over other apps\" to appear when the screen turns off",
+                    onClick = { com.music.bitchord.ui.lockscreen.LockScreenAccess.openNextMissing(context) },
+                )
+            }
+        }
+        GroupLabel("Player")
+        GlassCard(Modifier.padding(horizontal = 20.dp).graphicsLayer { alpha = if (on) 1f else 0.5f }) {
+            SwitchRow("Show while paused", whenPaused, { if (on) AppSettings.setLockScreenWhenPaused(it) }, subtitle = "Also when a song is paused, not only while music plays")
+            CardDivider()
+            SwitchRow("Large clock", largeClock, { if (on) AppSettings.setLockScreenLargeClock(it) }, subtitle = "The big clock above the artwork, or a smaller one")
+            CardDivider()
+            SwitchRow("Large artwork", largeArt, { if (on) AppSettings.setLockScreenTallArtwork(it) })
+            CardDivider()
+            SwitchRow("Torch and Sonder buttons", quickActions, { if (on) AppSettings.setLockScreenQuickActions(it) }, subtitle = "The round buttons either side: the torch, and one that unlocks into the app")
+            CardDivider()
+            SwitchRow("Keep screen awake", keepAwake, { if (on) AppSettings.setLockScreenKeepAwake(it) }, subtitle = "Stops the screen timing out while the player shows. Uses more battery")
+        }
+        Text(
+            "The player stands over your phone's own lock screen rather than replacing it, so your PIN, pattern and fingerprint still guard the phone. Swipe up or press Back to reach it.",
+            style = GlowType.secondary,
+            color = c.textSecondary,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
+        )
+    }
+}
+
 // ---- Last.fm ----
 
 @Composable
@@ -470,10 +551,9 @@ fun LastFmScreen() {
     val scrobble by AppSettings.lastfmScrobbleEnabled.collectAsStateWithLifecycle()
     val nowPlaying by AppSettings.lastfmNowPlaying.collectAsStateWithLifecycle()
     val primaryOnly by AppSettings.lastfmPrimaryArtistOnly.collectAsStateWithLifecycle()
-    var user by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(false) }
+    var waiting by remember { mutableStateOf(false) }
+    var signIn by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val connected = sessionKey.isNotBlank()
 
     SettingsPage("Scrobbling") {
@@ -492,69 +572,49 @@ fun LastFmScreen() {
         if (!connected) {
             Column(Modifier.padding(horizontal = 20.dp)) {
                 Spacer(Modifier.height(8.dp))
-                GlowTextField(user, { user = it }, label = "Username")
-                Spacer(Modifier.height(12.dp))
-                GlowTextField(password, { password = it }, label = "Password", password = true)
+                // Last.fm's own page: since December 2026 username-and-password sign-in needs a
+                // paid key, so the app opens the approval page and waits for the yes.
+                Text(
+                    if (waiting) "Approve Sonder on the Last.fm page that opened. This finishes by itself once you do."
+                    else "You'll approve Sonder on Last.fm's website, then come back here.",
+                    style = GlowType.secondary,
+                    color = c.textSecondary,
+                )
                 error?.let { Text(it, style = GlowType.secondary, color = c.danger, modifier = Modifier.padding(top = 10.dp)) }
                 Spacer(Modifier.height(16.dp))
-                PillButton(if (loading) "Connecting…" else "Connect", Modifier.fillMaxWidth(), enabled = !loading && user.isNotBlank() && password.isNotBlank()) {
-                    loading = true
+                PillButton(if (waiting) "Waiting for Last.fm…" else "Sign in with Last.fm", Modifier.fillMaxWidth(), enabled = !waiting) {
                     error = null
-                    scope.launch {
+                    signIn?.cancel()
+                    signIn = scope.launch {
+                        waiting = true
                         try {
                             LastFM.initialize(apiKey = AppSettings.lastfmApiKey.value, secret = AppSettings.lastfmSecret.value)
-                            LastFM.getMobileSession(user.trim(), password)
+                            val token = LastFM.getToken().getOrThrow().token
+                            g.context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(LastFM.getAuthUrl(token))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                            LastFM.awaitSession(token)
                                 .onSuccess { auth ->
                                     AppSettings.setLastfmSessionKey(auth.session.key)
                                     AppSettings.setLastfmUsername(auth.session.name)
                                     AppSettings.setLastfmEnabled(true)
                                     AppSettings.setLastfmScrobbleEnabled(true)
-                                    password = ""
                                 }
                                 .onFailure { error = it.message ?: "Couldn't sign in" }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
                         } catch (e: Exception) {
-                            error = e.message ?: "Couldn't sign in"
+                            error = e.message ?: "Couldn't open Last.fm"
                         } finally {
-                            loading = false
+                            waiting = false
                         }
                     }
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Sign in through the browser instead",
-                    style = GlowType.body.copy(fontWeight = FontWeight.SemiBold),
-                    color = c.text.copy(alpha = 0.85f),
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable {
-                            scope.launch {
-                                runCatching {
-                                    LastFM.initialize(apiKey = AppSettings.lastfmApiKey.value, secret = AppSettings.lastfmSecret.value)
-                                    val token = LastFM.getToken().getOrThrow().token
-                                    g.context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(LastFM.getAuthUrl(token))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                    )
-                                    pendingLastFmToken = token
-                                }.onFailure { error = it.message ?: "Couldn't open the browser" }
-                            }
-                        }
-                        .padding(12.dp),
-                )
-                if (pendingLastFmToken != null) {
-                    PillButton("I've approved it — finish", Modifier.fillMaxWidth(), primary = false, height = 48.dp) {
-                        val token = pendingLastFmToken ?: return@PillButton
-                        scope.launch {
-                            LastFM.getSession(token)
-                                .onSuccess { auth ->
-                                    AppSettings.setLastfmSessionKey(auth.session.key)
-                                    AppSettings.setLastfmUsername(auth.session.name)
-                                    AppSettings.setLastfmEnabled(true)
-                                    AppSettings.setLastfmScrobbleEnabled(true)
-                                    pendingLastFmToken = null
-                                }
-                                .onFailure { error = it.message ?: "Not approved yet" }
-                        }
+                if (waiting) {
+                    Spacer(Modifier.height(10.dp))
+                    PillButton("Cancel", Modifier.fillMaxWidth(), primary = false, height = 48.dp) {
+                        signIn?.cancel()
+                        waiting = false
                     }
                 }
             }
@@ -579,7 +639,6 @@ fun LastFmScreen() {
     }
 }
 
-private var pendingLastFmToken by mutableStateOf<String?>(null)
 
 // ---- Equalizer & audio ----
 

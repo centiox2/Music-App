@@ -1662,4 +1662,14 @@
     <string name="replay_year_summary_minutes">Минут прослушано</string>
     <string name="replay_year_mute">Выключить звук истории</string>
     <string name="replay_year_unmute">Включить звук истории</string>
+    <string name="auto_local_permission_subtitle">Откройте BitChord на телефоне, чтобы разрешить</string>
+    <string name="auto_local_permission_title">Разрешите доступ к музыке на телефоне</string>
+    <string name="auto_party_ended">Вечеринка закончилась</string>
+    <string name="auto_party_leave_confirm">Нажмите ещё раз, чтобы выйти</string>
+    <string name="connect_addon_added">Добавлено: %1$s</string>
+    <string name="connect_addon_already">%1$s уже есть</string>
+    <string name="connect_addon_failed">Не удалось добавить %1$s</string>
+    <string name="connect_now_playing_here">Играет здесь, с %1$s</string>
+    <string name="connect_track_not_portable">Этот трек нельзя воспроизвести на %1$s</string>
+    <string name="episodes">Выпуски</string>
 </resources>

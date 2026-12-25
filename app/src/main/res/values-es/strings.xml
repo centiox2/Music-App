@@ -1595,4 +1595,14 @@
     <string name="replay_year_summary_minutes">Minutos escuchados</string>
     <string name="replay_year_mute">Silenciar la historia</string>
     <string name="replay_year_unmute">Activar el sonido de la historia</string>
+    <string name="auto_local_permission_subtitle">Abre BitChord en tu teléfono para permitirlo</string>
+    <string name="auto_local_permission_title">Permite el acceso a la música de tu teléfono</string>
+    <string name="auto_party_ended">La fiesta ha terminado</string>
+    <string name="auto_party_leave_confirm">Toca de nuevo para salir</string>
+    <string name="connect_addon_added">Se añadió %1$s</string>
+    <string name="connect_addon_already">%1$s ya está aquí</string>
+    <string name="connect_addon_failed">No se pudo añadir %1$s</string>
+    <string name="connect_now_playing_here">Reproduciendo aquí, desde %1$s</string>
+    <string name="connect_track_not_portable">Esta canción no se puede reproducir en %1$s</string>
+    <string name="episodes">Episodios</string>
 </resources>

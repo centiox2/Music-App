@@ -1589,4 +1589,14 @@
     <string name="replay_year_summary_minutes">收听分钟数</string>
     <string name="replay_year_mute">将故事静音</string>
     <string name="replay_year_unmute">取消故事静音</string>
+    <string name="auto_local_permission_subtitle">在手机上打开 BitChord 以允许访问</string>
+    <string name="auto_local_permission_title">允许访问手机上的音乐</string>
+    <string name="auto_party_ended">派对已结束</string>
+    <string name="auto_party_leave_confirm">再次点按即可退出</string>
+    <string name="connect_addon_added">已添加%1$s</string>
+    <string name="connect_addon_already">%1$s已存在</string>
+    <string name="connect_addon_failed">无法添加%1$s</string>
+    <string name="connect_now_playing_here">正在此处播放，来自%1$s</string>
+    <string name="connect_track_not_portable">此曲目无法在%1$s上播放</string>
+    <string name="episodes">单集</string>
 </resources>

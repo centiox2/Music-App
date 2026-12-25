@@ -1618,4 +1618,14 @@
     <string name="replay_year_summary_minutes">सुने गए मिनट</string>
     <string name="replay_year_mute">स्टोरी म्यूट करें</string>
     <string name="replay_year_unmute">स्टोरी अनम्यूट करें</string>
+    <string name="auto_local_permission_subtitle">अनुमति देने के लिए फ़ोन पर BitChord खोलें</string>
+    <string name="auto_local_permission_title">अपने फ़ोन के संगीत तक पहुँच दें</string>
+    <string name="auto_party_ended">पार्टी खत्म हो गई है</string>
+    <string name="auto_party_leave_confirm">छोड़ने के लिए फिर से टैप करें</string>
+    <string name="connect_addon_added">%1$s जोड़ा गया</string>
+    <string name="connect_addon_already">%1$s पहले से यहाँ है</string>
+    <string name="connect_addon_failed">%1$s नहीं जोड़ा जा सका</string>
+    <string name="connect_now_playing_here">%1$s से यहाँ चल रहा है</string>
+    <string name="connect_track_not_portable">यह ट्रैक %1$s पर नहीं चल सकता</string>
+    <string name="episodes">एपिसोड</string>
 </resources>

@@ -50,6 +50,7 @@ sealed interface Route {
     data class LogView(val path: String, val title: String) : Route
     data object SettingsStorage : Route
     data object SettingsLastFm : Route
+    data object SettingsLockScreen : Route
     data object SettingsPlayback : Route
     data object Equalizer : Route
     data object JoinSession : Route

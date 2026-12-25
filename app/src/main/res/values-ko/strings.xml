@@ -1466,4 +1466,14 @@
     <string name="replay_year_summary_minutes">감상한 시간(분)</string>
     <string name="replay_year_mute">스토리 음소거</string>
     <string name="replay_year_unmute">스토리 음소거 해제</string>
+    <string name="auto_local_permission_subtitle">휴대전화에서 BitChord를 열어 허용하세요</string>
+    <string name="auto_local_permission_title">휴대전화의 음악에 대한 액세스를 허용하세요</string>
+    <string name="auto_party_ended">파티가 끝났습니다</string>
+    <string name="auto_party_leave_confirm">나가려면 다시 탭하세요</string>
+    <string name="connect_addon_added">%1$s 추가됨</string>
+    <string name="connect_addon_already">%1$s은(는) 이미 있습니다</string>
+    <string name="connect_addon_failed">%1$s을(를) 추가할 수 없습니다</string>
+    <string name="connect_now_playing_here">%1$s에서 가져와 여기에서 재생 중</string>
+    <string name="connect_track_not_portable">이 곡은 %1$s에서 재생할 수 없습니다</string>
+    <string name="episodes">에피소드</string>
 </resources>
