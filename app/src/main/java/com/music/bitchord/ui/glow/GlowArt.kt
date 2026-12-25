@@ -20,12 +20,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.graphics.Bitmap
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.request.transformations
 import coil3.size.Size
 import coil3.transform.Transformation
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.data.model.CARD_ART_PX
+import com.music.bitchord.data.model.HEADER_ART_PX
+import com.music.bitchord.data.model.NOTIFICATION_ART_PX
+import com.music.bitchord.data.model.PLAYER_ART_PX as WIDGET_PLAYER_ART_PX
+import com.music.bitchord.data.model.ROW_ART_PX
 
 /**
  * Every size a cover can be fetched at, best first.
@@ -50,6 +56,30 @@ fun artCandidates(url: String?, px: Int): List<String> {
         listOf(base + "hq720.jpg", base + "hqdefault.jpg")
     }
 }
+
+/**
+ * The same cover at the sizes other screens fetch it at, read from the disk cache only.
+ *
+ * Each surface asks for its own size and the cache keys on the URL, so a cover seen
+ * online in the player, the notification or on a card has no copy at a list row's size.
+ * Offline those copies are all a row can show; online they are tried only after the
+ * row's own size has failed. Most likely to be there first: the notification and player.
+ */
+fun cachedArtFallbacks(url: String?, primary: List<String>): List<String> {
+    if (url == null) return emptyList()
+    return (FALLBACK_ART_PX.flatMap { artCandidates(url, it) } + url)
+        .distinct()
+        .filterNot { it in primary }
+}
+
+private val FALLBACK_ART_PX = listOf(
+    NOTIFICATION_ART_PX,
+    PLAYER_ART_PX,
+    CARD_ART_PX,
+    HEADER_ART_PX,
+    WIDGET_PLAYER_ART_PX,
+    ROW_ART_PX,
+)
 
 private val YT_THUMB = Regex("""i\d?\.ytimg\.com/vi(?:_webp)?/([A-Za-z0-9_-]{6,})/""")
 
@@ -88,11 +118,17 @@ fun ArtImage(
 ) {
     val hdSetting by com.music.bitchord.data.PerformanceProfile.hdThumbnails.collectAsStateWithLifecycle()
     val fade by com.music.bitchord.data.PerformanceProfile.imageFade.collectAsStateWithLifecycle()
-    val candidates = remember(url, px, hdSetting) { artCandidates(url, px) }
+    val primary = remember(url, px, hdSetting) { artCandidates(url, px) }
+    val candidates = remember(primary, url) { primary + cachedArtFallbacks(url, primary) }
     var index by remember(candidates) { mutableIntStateOf(0) }
     val context = LocalPlatformContext.current
     val model = candidates.getOrNull(index)
-    val request = remember(model, square, fade) { glowImageRequest(context, model, square) }
+    val diskOnly = index >= primary.size
+    val request = remember(model, square, fade, diskOnly) {
+        glowImageRequest(context, model, square) {
+            if (diskOnly) networkCachePolicy(CachePolicy.DISABLED)
+        }
+    }
     AsyncImage(
         model = request,
         contentDescription = contentDescription,

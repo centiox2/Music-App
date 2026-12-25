@@ -1905,7 +1905,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun fetchLibrary(identity: String?) {
         val next = YtMusicRepository.library().fold(
-            onSuccess = { page ->
+            onSuccess = { read ->
+                // What failed to load keeps what the tab (or last session's snapshot) had.
+                val page = read.keepingFailedPartsOf((_library.value as? UiState.Success)?.data)
+                val playlistsRead = YtMusicRepository.PLAYLISTS_SHELF !in read.failedParts
                 // Liked Music is published with just its first page on the tab;
                 // the rest of the collection is synced into LikeState here, in
                 // this ViewModel's scope, so it is cancelled with the screen and
@@ -1916,12 +1919,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val data = it.data
                     viewModelScope.launch(Dispatchers.IO) { com.music.bitchord.data.LibrarySnapshot.save(getApplication(), identity, data) }
                     // Playlist covers are saved on the phone and only fetched again here, when
-                    // the library is read from YouTube, and only for covers that changed.
-                    viewModelScope.launch(Dispatchers.IO) {
-                        com.music.bitchord.data.PlaylistCovers.init(getApplication())
-                        com.music.bitchord.data.PlaylistCovers.sync(
-                            data.shelves.firstOrNull { shelf -> shelf.title == YtMusicRepository.PLAYLISTS_SHELF }?.items.orEmpty(),
-                        )
+                    // the library is read from YouTube, and only for covers that changed. Not when
+                    // the playlists themselves failed to load (offline, say) while the rest of the
+                    // library didn't: sync deletes every cover missing from the list it is given.
+                    val playlists = data.shelves.firstOrNull { shelf -> shelf.title == YtMusicRepository.PLAYLISTS_SHELF }?.items
+                    if (playlistsRead && !playlists.isNullOrEmpty()) {
+                        viewModelScope.launch(Dispatchers.IO) {
+                            com.music.bitchord.data.PlaylistCovers.init(getApplication())
+                            com.music.bitchord.data.PlaylistCovers.sync(playlists)
+                        }
                     }
                 }
             },

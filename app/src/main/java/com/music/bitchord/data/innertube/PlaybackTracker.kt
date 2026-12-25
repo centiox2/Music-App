@@ -59,6 +59,9 @@ object PlaybackTracker {
 
     private const val OPEN_RETRY_DELAY_MS = 2_000L
 
+    /** How long a track plays on after its history entry failed before [onProgress] asks again. */
+    private const val REOPEN_AFTER_FAILURE_NANOS = 30_000_000_000L
+
     /**
      * A videoId, as opposed to anything else that can be a media id.
      *
@@ -104,6 +107,14 @@ object PlaybackTracker {
     /** The track a session is being opened for, so repeat calls don't stack up. */
     @Volatile
     private var opening: String? = null
+
+    /**
+     * The track whose history entry every attempt failed for, and when. A Wi-Fi with
+     * no working DNS fails all three attempts within seconds, and the play used to go
+     * unrecorded however long the track then played; [onProgress] tries again.
+     */
+    @Volatile
+    private var failedOpen: Pair<String, Long>? = null
 
     /**
      * Call when [videoId] becomes audible — both on play/resume and when the
@@ -165,8 +176,12 @@ object PlaybackTracker {
      * [REPORT_INTERVAL_SECONDS] of new audio.
      */
     fun onProgress(videoId: String, positionSeconds: Long) {
-        val current = session ?: return
-        if (current.videoId != videoId) return
+        val current = session?.takeIf { it.videoId == videoId }
+        if (current == null) {
+            val (failedId, failedAt) = failedOpen ?: return
+            if (failedId == videoId && System.nanoTime() - failedAt >= REOPEN_AFTER_FAILURE_NANOS) onPlaying(videoId)
+            return
+        }
         if (!current.atrSent && positionSeconds >= current.tracking.atrAfterSeconds) {
             current.atrSent = true
             val atrUrl = current.tracking.atrUrl
@@ -235,9 +250,13 @@ object PlaybackTracker {
                 )
                 false
             }
-            if (settled) return
+            if (settled) {
+                failedOpen = null
+                return
+            }
             if (attempt < OPEN_ATTEMPTS - 1) delay(OPEN_RETRY_DELAY_MS)
         }
+        if (opening == videoId) failedOpen = videoId to System.nanoTime()
     }
 
     /**

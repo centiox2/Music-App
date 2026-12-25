@@ -21,7 +21,7 @@ object UserLyrics {
         file(context, videoId).takeIf { it.exists() }?.readText()?.takeIf { it.isNotBlank() }
 
     fun save(context: Context, videoId: String, text: String) {
-        file(context, videoId).writeText(text)
+        file(context, videoId).writeTextAtomically(text)
     }
 
     fun remove(context: Context, videoId: String) {

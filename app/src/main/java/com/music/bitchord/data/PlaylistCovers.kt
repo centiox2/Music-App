@@ -89,7 +89,7 @@ object PlaylistCovers {
                 }
             }
             if (changed) {
-                runCatching { File(d, "index.json").writeText(JSONObject(sources as Map<*, *>).toString()) }
+                runCatching { File(d, "index.json").writeTextAtomically(JSONObject(sources as Map<*, *>).toString()) }
                 _local.value = sources.mapValues { (id, url) -> android.net.Uri.fromFile(fileFor(d, id, url)).toString() }
             }
         }

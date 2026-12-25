@@ -131,8 +131,8 @@ abstract class MediaWidget : AppWidgetProvider() {
         fun refresh(context: Context) {
             val app = context.applicationContext
             MediaWidgetPill.refresh(app)
-            scope.launch {
-                val manager = runCatching { AppWidgetManager.getInstance(app) }.getOrNull() ?: return@launch
+            refreshes.request {
+                val manager = runCatching { AppWidgetManager.getInstance(app) }.getOrNull() ?: return@request
                 for ((provider, fallbackWidthDp) in PROVIDERS) {
                     val ids = runCatching {
                         manager.getAppWidgetIds(ComponentName(app, provider))
@@ -457,6 +457,7 @@ abstract class MediaWidget : AppWidgetProvider() {
          * [refresh] is not called from a receiver at all.
          */
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val refreshes = CoalescedRefresh(scope)
 
         /** How long any one widget's artwork may take before it is given up on. */
         private const val RENDER_TIMEOUT_MS = 8_000L
