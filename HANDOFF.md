@@ -1011,4 +1011,9 @@ Settings → Lock screen (`LockScreenSettingsScreen`): off by default; turning i
 "Display over other apps" opens the system page and only switches on once it is granted.
 Options: show while paused, large clock, large artwork, torch/Sonder buttons, keep awake.
 BitChord's animated-artwork option isn't offered (Sonder has no Canvas player).
+Change from BitChord: `LockScreenActivity` no longer closes when it finds the phone not yet
+locked while the screen is off (it is started at screen-off, and "lock after screen timeout"
+locks seconds later). It waits, closing on `USER_PRESENT` or on `SCREEN_ON` with the phone still
+unlocked; before, waking the phone ~10 s after switching it off showed the system lock screen for
+a few seconds until the screen-on start caught up.
 

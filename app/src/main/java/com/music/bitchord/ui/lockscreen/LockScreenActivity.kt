@@ -57,9 +57,14 @@ class LockScreenActivity : ComponentActivity() {
     private var receiverRegistered = false
     private val unlockReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_USER_PRESENT) {
-                LockScreenController.onUserPresent()
-                finishQuietly()
+            when (intent.action) {
+                Intent.ACTION_USER_PRESENT -> {
+                    LockScreenController.onUserPresent()
+                    finishQuietly()
+                }
+                // Woken before the phone locked (inside "lock after screen timeout"): the
+                // phone is open, so there is nothing to stand over.
+                Intent.ACTION_SCREEN_ON -> if (!keyguardLocked()) finishQuietly()
             }
         }
     }
@@ -84,17 +89,23 @@ class LockScreenActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.navigationBars())
         }
 
-        // Already unlocked by the time it got here (a lock that waits a few
-        // seconds, or a fast fingerprint): nothing to stand over.
-        if (!keyguardLocked()) {
+        // Unlocked with the screen on (a fast fingerprint): nothing to stand over. Not when the
+        // screen is off: started at screen-off, the keyguard often locks only seconds later
+        // ("lock after screen timeout"). Closing then left the system lock screen showing on
+        // the next wake until the screen-on start caught up, a few seconds of the wrong screen.
+        // Waiting here instead keeps the player drawn and ready for when the phone locks.
+        if (!keyguardLocked() && screenOn()) {
             finishQuietly()
             return
         }
 
+        val filter = IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(Intent.ACTION_SCREEN_ON) }
+        // SCREEN_ON and USER_PRESENT are system broadcasts; the receiver flag only says no app
+        // may send them here.
         ContextCompat.registerReceiver(
             this,
             unlockReceiver,
-            IntentFilter(Intent.ACTION_USER_PRESENT),
+            filter,
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         receiverRegistered = true
@@ -134,7 +145,7 @@ class LockScreenActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (!keyguardLocked()) finishQuietly()
+        if (!keyguardLocked() && screenOn()) finishQuietly()
     }
 
     override fun onStop() {
@@ -154,6 +165,9 @@ class LockScreenActivity : ComponentActivity() {
 
     private fun keyguardLocked(): Boolean =
         (getSystemService(KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked == true
+
+    private fun screenOn(): Boolean =
+        (getSystemService(POWER_SERVICE) as? android.os.PowerManager)?.isInteractive != false
 
     /**
      * The swipe up: asks the keyguard to step aside. A secure lock brings up
