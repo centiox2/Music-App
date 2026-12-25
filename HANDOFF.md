@@ -955,3 +955,24 @@ Performance; Logs. When adding a setting, add it to `TOPICS` so search finds it.
   song's cover is served from its saved file for any size request (`data/DownloadedArtwork.kt`,
   a Coil interceptor keyed by `Downloads.artworkKey`). Liquid background uses the 200 px cover
   again (the big one was slow to arrive).
+- **Cover caching, second pass** (the first pass above still missed most covers):
+  - Downloads made before the online address was recorded had only a `vid:` key, and YouTube
+    Music lists songs with `lh3.googleusercontent.com` album art, so they never matched.
+    `Downloads.learnArtwork(videoId, url)` (called from `SongRow` and `Song.toMediaItem`, so
+    lists, player, notification, lock screen and widget) maps the address being shown to the
+    saved cover and records it if the song had none.
+  - `Downloads.backfillArtwork` (startup, IO, before the orphan sweep) saves a cover in
+    `filesDir/download-artwork` for every download still naming an online cover or whose saved
+    file is gone; stops after 5 failures in a row (offline) and retries next launch.
+  - Adopting an existing file / recovery no longer overwrites a saved cover with the online one
+    (`remember` keeps the previous local cover and online address).
+  - A video whose `maxresdefault` 404s now saves `hqdefault` instead of no cover
+    (`MediaTagger.fetchSizedCover`). `artworkKey` also knows `vi_webp` and `img.youtube.com`.
+  - The image disk cache is no longer wiped on every app update (only the memory cache);
+    Coil 3's default `CacheStrategy` already ignores the servers' cache headers.
+  - `OfflineArtworkFallback` (interceptor after `DownloadedArtwork`): when a cover fails, the
+    same cover at another app size, from the cache only. `Cover` fetches in steps
+    (160/240/360/544, `coverFetchPx`) so rows share cache entries.
+  - Interceptors run on the requesting (main) thread: the cover index is rebuilt in `record`/
+    `init`, and `DownloadedArtwork` no longer stats the file there.
+  Tests: `ArtworkKeyTest`, `OfflineArtworkFallbackTest`.

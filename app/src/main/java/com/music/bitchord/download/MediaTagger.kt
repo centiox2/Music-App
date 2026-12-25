@@ -162,7 +162,7 @@ object MediaTagger {
     internal fun cacheArtwork(context: Context, sourceUrl: String?): String? {
         if (sourceUrl.isNullOrBlank()) return null
         artworkFile(context, sourceUrl).takeIf { it.isFile }?.let { return Uri.fromFile(it).toString() }
-        val artwork = fetchCover(sourceUrl.artworkAt(1200) ?: sourceUrl, "collection") ?: return null
+        val artwork = fetchSizedCover(sourceUrl, "collection") ?: return null
         return persistArtwork(context, sourceUrl, artwork)
     }
 
@@ -441,9 +441,18 @@ object MediaTagger {
         }
     }
 
-    private fun fetchCover(track: Song): Artwork? {
-        val url = track.artworkAt(1200) ?: return null
-        return fetchCover(url, track.videoId)
+    private fun fetchCover(track: Song): Artwork? =
+        track.thumbnailUrl?.let { fetchSizedCover(it, track.videoId) }
+
+    /**
+     * The cover at 1200px, or at the size every YouTube video has when that one isn't there.
+     * `artworkAt(1200)` turns a video thumbnail into `maxresdefault`, which an old or
+     * low-resolution upload answers 404 for, and the song was then saved with no cover at all.
+     */
+    private fun fetchSizedCover(sourceUrl: String, logId: String): Artwork? {
+        val sized = sourceUrl.artworkAt(1200) ?: sourceUrl
+        return fetchCover(sized, logId)
+            ?: com.music.bitchord.data.model.youTubeThumbnailFallback(sized)?.let { fetchCover(it, logId) }
     }
 
     private fun fetchCover(url: String, logId: String): Artwork? {
