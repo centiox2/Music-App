@@ -1019,7 +1019,7 @@ a few seconds until the screen-on start caught up.
 Redesign (after the owner's feedback, Apple Music as the model): the cover's liquid colours full
 screen with extra shade under the clock, the date over a heavy clock, a large cover that shrinks
 back when paused, title/artist left-aligned, a thin scrubber that thickens under the finger,
-bare transport glyphs, a media volume slider (follows the volume keys), and torch / Sonder buttons
+bare transport glyphs, a drawn drop shadow under the cover (`coverDropShadow`, layered so it needs no blur filter), and torch / Sonder buttons
 in the bottom corners with a home bar between them (above the gesture area via
 `navigationBarsIgnoringVisibility`). No lyrics. `LockScreenContent` is the stateless screen;
 `GlowScreenshotTest.lockScreen` renders it.

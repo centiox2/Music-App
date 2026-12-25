@@ -1,7 +1,7 @@
 /*
  * Sonder's lock screen player, in the manner of Apple Music's: the cover's colours fill the
  * screen behind the clock, the artwork sits large and shrinks back when paused, and the
- * credits, a thin scrubber, the transport and a volume slider sit under it. The torch and Sonder
+ * credits, a thin scrubber and the transport sit under it. The torch and Sonder
  * buttons take the bottom corners, with the home bar between them to swipe up and unlock.
  *
  * BitChord v1.12 brought the feature (its activity, controller and permission handling are used
@@ -9,11 +9,6 @@
  */
 package com.music.bitchord.ui.lockscreen
 
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.media.AudioManager
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -53,16 +48,12 @@ import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.automirrored.rounded.VolumeDown
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,7 +63,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -273,8 +263,6 @@ internal fun LockScreenContent(
                         )
                         TransportButton(Icons.Rounded.FastForward, "Next", 44.dp, enabled = hasNext, onClick = onNext)
                     }
-                    Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
-                    VolumeSlider()
                     Spacer(Modifier.weight(0.5f))
                 }
                 BottomBar(
@@ -350,7 +338,7 @@ private fun SwipeArtwork(
                 translationX = offset * 0.4f
                 rotationZ = offset * 0.003f
             }
-            .shadow(if (playing) 30.dp else 14.dp, RoundedCornerShape(12.dp), ambientColor = Color.Black, spotColor = Color.Black)
+            .coverDropShadow(if (playing) 1f else 0.55f)
             .clip(RoundedCornerShape(12.dp))
             .pointerInput(key) {
                 detectHorizontalDragGestures(
@@ -374,6 +362,30 @@ private fun SwipeArtwork(
                 Cover(shown, size = side, shape = RoundedCornerShape(12.dp), px = 1080)
             }
         }
+    }
+}
+
+/**
+ * A soft shadow dropped under the cover, drawn here (a blurred, offset rounded rectangle) so it
+ * shows on every phone and whatever the app's cover-shadow setting; [strength] eases it off when
+ * paused, with the cover.
+ */
+private fun Modifier.coverDropShadow(strength: Float): Modifier = drawBehind {
+    // Layers of faint black, each a little larger, sum to a soft falloff: the look of a blur
+    // without a blur filter, so it draws the same on every phone.
+    val spread = 36.dp.toPx()
+    val drop = 18.dp.toPx() * strength
+    val radius = 12.dp.toPx()
+    val steps = 14
+    val each = 0.08f * strength
+    for (i in 0 until steps) {
+        val grow = spread * (i + 1) / steps - 10.dp.toPx()
+        drawRoundRect(
+            color = Color.Black.copy(alpha = each),
+            topLeft = Offset(-grow, drop - grow),
+            size = Size(size.width + 2 * grow, size.height + 2 * grow),
+            cornerRadius = CornerRadius(radius + grow.coerceAtLeast(0f)),
+        )
     }
 }
 
@@ -497,70 +509,6 @@ private fun TransportButton(icon: ImageVector, label: String, size: Dp, enabled:
             tint = Color.White.copy(alpha = if (!enabled) 0.35f else if (pressed) 0.7f else 1f),
             modifier = Modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale },
         )
-    }
-}
-
-/** The phone's media volume, as the slider under Apple's transport; follows the volume keys too. */
-@Composable
-private fun VolumeSlider() {
-    val context = LocalContext.current
-    val audio = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager } ?: return
-    val max = remember(audio) { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
-    var volume by remember { mutableIntStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC)) }
-    DisposableEffect(audio) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, intent: Intent) {
-                volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-            }
-        }
-        // The platform's volume broadcast; sent by the system only.
-        androidx.core.content.ContextCompat.registerReceiver(
-            context,
-            receiver,
-            IntentFilter("android.media.VOLUME_CHANGED_ACTION"),
-            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
-        onDispose { runCatching { context.unregisterReceiver(receiver) } }
-    }
-    var dragFraction by remember { mutableStateOf<Float?>(null) }
-    val fraction = dragFraction ?: (volume.toFloat() / max)
-    val thickness by animateFloatAsState(if (dragFraction != null) 11f else 6f, label = "lockVolume")
-    fun set(f: Float) {
-        val level = (f * max).let { kotlin.math.round(it).toInt() }.coerceIn(0, max)
-        if (level != volume) {
-            runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, level, 0) }
-            volume = level
-        }
-    }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.AutoMirrored.Rounded.VolumeDown, null, tint = Secondary, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(10.dp))
-        Box(
-            Modifier
-                .weight(1f)
-                .height(26.dp)
-                .semantics { contentDescription = "Volume" }
-                .pointerInput(max) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { dragFraction = (it.x / size.width).coerceIn(0f, 1f).also(::set) },
-                        onDragEnd = { dragFraction = null },
-                        onDragCancel = { dragFraction = null },
-                    ) { change, _ ->
-                        change.consume()
-                        dragFraction = (change.position.x / size.width).coerceIn(0f, 1f).also(::set)
-                    }
-                }
-                .pointerInput(max) { detectTapGestures { set((it.x / size.width).coerceIn(0f, 1f)) } }
-                .drawBehind {
-                    val h = thickness.dp.toPx()
-                    val top = (size.height - h) / 2f
-                    val radius = CornerRadius(h / 2f)
-                    drawRoundRect(Color.White.copy(alpha = 0.22f), Offset(0f, top), Size(size.width, h), radius)
-                    drawRoundRect(Color.White.copy(alpha = 0.72f), Offset(0f, top), Size(size.width * fraction, h), radius)
-                },
-        )
-        Spacer(Modifier.width(10.dp))
-        Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, tint = Secondary, modifier = Modifier.size(18.dp))
     }
 }
 
