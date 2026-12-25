@@ -1016,4 +1016,19 @@ locked while the screen is off (it is started at screen-off, and "lock after scr
 locks seconds later). It waits, closing on `USER_PRESENT` or on `SCREEN_ON` with the phone still
 unlocked; before, waking the phone ~10 s after switching it off showed the system lock screen for
 a few seconds until the screen-on start caught up.
+Redesign (after the owner's feedback, Apple Music as the model): the cover's liquid colours full
+screen with extra shade under the clock, the date over a heavy clock, a large cover that shrinks
+back when paused, title/artist left-aligned, a thin scrubber that thickens under the finger,
+bare transport glyphs, a media volume slider (follows the volume keys), and torch / Sonder buttons
+in the bottom corners with a home bar between them (above the gesture area via
+`navigationBarsIgnoringVisibility`). No lyrics. `LockScreenContent` is the stateless screen;
+`GlowScreenshotTest.lockScreen` renders it.
+Reliability: a background start can be refused silently (Android's rules, ColorOS/MIUI on top),
+which is why it showed only sometimes. `LockScreenController.launch` now checks ~0.9 s later
+whether the activity came up (`onShown`, called from onCreate/onStart/onNewIntent) and otherwise
+posts a silent full-screen-intent notification (`LockScreenFallback`, channel
+`lock_screen_player`, `USE_FULL_SCREEN_INTENT`) that the system turns into the activity; it is
+cancelled once the player shows. Android 14+ needs "Full screen notifications" allowed; the Lock
+screen settings page shows a row for it when it isn't. Every decision is logged (tag
+`LockScreenPlayer`, visible in Settings → Logs).
 

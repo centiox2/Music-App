@@ -477,6 +477,7 @@ fun LockScreenSettingsScreen() {
     val quickActions by AppSettings.lockScreenQuickActions.collectAsStateWithLifecycle()
     val keepAwake by AppSettings.lockScreenKeepAwake.collectAsStateWithLifecycle()
     var access by remember { mutableStateOf(com.music.bitchord.ui.lockscreen.LockScreenAccess.granted(context)) }
+    var fullScreen by remember { mutableStateOf(com.music.bitchord.ui.lockscreen.LockScreenFallback.allowed(context)) }
     // Wanted on, still waiting for the access the system page grants.
     var pendingOn by remember { mutableStateOf(false) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
@@ -484,6 +485,7 @@ fun LockScreenSettingsScreen() {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 access = com.music.bitchord.ui.lockscreen.LockScreenAccess.granted(context)
+                fullScreen = com.music.bitchord.ui.lockscreen.LockScreenFallback.allowed(context)
                 if (pendingOn && access) AppSettings.setLockScreenPlayer(true)
                 if (access) pendingOn = false
             }
@@ -515,6 +517,32 @@ fun LockScreenSettingsScreen() {
                     "Allow access",
                     subtitle = "Needs \"Display over other apps\" to appear when the screen turns off",
                     onClick = { com.music.bitchord.ui.lockscreen.LockScreenAccess.openNextMissing(context) },
+                )
+            }
+        }
+        if (on && access && !fullScreen) {
+            Spacer(Modifier.height(10.dp))
+            GlassCard(Modifier.padding(horizontal = 20.dp)) {
+                SettingRow(
+                    "Allow full-screen notifications",
+                    subtitle = "Lets the player come up every time, on phones that sometimes block it",
+                    onClick = {
+                        val pkg = android.net.Uri.fromParts("package", context.packageName, null)
+                        val intent = if (android.os.Build.VERSION.SDK_INT >= 34) {
+                            Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkg)
+                        } else {
+                            Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        }
+                        runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            .onFailure {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    )
+                                }
+                            }
+                    },
                 )
             }
         }

@@ -109,6 +109,7 @@ class LockScreenActivity : ComponentActivity() {
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         receiverRegistered = true
+        LockScreenController.onShown(this)
         torchCamera = findTorchCamera()
         if (torchCamera != null) {
             cameraManager?.registerTorchCallback(torchCallback, Handler(Looper.getMainLooper()))
@@ -141,6 +142,12 @@ class LockScreenActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         LockScreenController.isVisible = true
+        LockScreenController.onShown(this)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        LockScreenController.onShown(this)
     }
 
     override fun onResume() {

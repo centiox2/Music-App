@@ -122,6 +122,37 @@ class GlowScreenshotTest {
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** The lock screen player, playing and paused, with a real cover. */
+    @Test
+    fun lockScreen() {
+        assumeTrue("Set GLOW_SHOTS to render screenshots", System.getenv("GLOW_SHOTS") != null)
+        val app = RuntimeEnvironment.getApplication()
+        coil3.SingletonImageLoader.setUnsafe(coil3.ImageLoader.Builder(app).components { add(coil3.decode.BitmapFactoryDecoder.Factory()) }.build())
+        AppSettings.setReduceAnimation(true)
+        GlowPrefs.init(app)
+        var playing by androidx.compose.runtime.mutableStateOf(true)
+        rule.setContent {
+            com.music.bitchord.ui.lockscreen.LockScreenTheme {
+                com.music.bitchord.ui.lockscreen.LockScreenContent(
+                    song = song,
+                    playing = playing,
+                    positionMs = 25_000L,
+                    durationMs = 346_000L,
+                    hasNext = true,
+                    onPrevious = {}, onPlayPause = {}, onNext = {}, onSeek = {},
+                    unlockCancels = 0, onUnlock = {},
+                    quickActions = true, torchAvailable = true, torchOn = false,
+                    onToggleTorch = {}, onOpenApp = {},
+                )
+            }
+        }
+        settle(16)
+        shot("lock-playing")
+        playing = false
+        settle(4)
+        shot("lock-paused")
+    }
+
     @Test
     fun home() {
         launch(playing = true)
