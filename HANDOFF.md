@@ -19,7 +19,7 @@ test and ship it, what the owner cares about, and what is still open.
 | Working branch | `claude/serene-ptolemy-yoa9t4` (continues `claude/elegant-clarke-w6bo53`). No pull request has been opened. `claude/metrolist-backend` is an abandoned experiment (Sonder's UI on Metrolist's whole app); don't build on it |
 | App name / icon | **Sonder** (renamed from "Cover Glow"); icon in `app/src/main/res/mipmap-*` |
 | Application id | `com.coverglow.music` (prod), `com.coverglow.music.dev` (dev flavour) |
-| Version | `1.10.0` (`build.gradle.kts`: `bitchordVersionName`, code 56). Engine: BitChord v1.10.1 |
+| Version | `1.11.0` (`build.gradle.kts`: `bitchordVersionName`, code 57). Engine: BitChord v1.12 |
 | SDK levels | minSdk 26, targetSdk 36, compileSdk 37 (InnerTubeX needs 37 to compile) |
 | UI code | `app/src/main/java/com/music/bitchord/ui/glow/` (Sonder's own) and `app/src/main/java/com/metrolist/shared/` (Metrolist KMP's lyrics code, ~19k lines, see §5.6) |
 | Compose | foundation 1.11.0, material3 **1.5.0-alpha18** (the last 1.5 build that works with AGP 8.10; 1.5.0 stable and later need AGP 9.1) |
@@ -976,3 +976,39 @@ Performance; Logs. When adding a setting, add it to `TOPICS` so search finds it.
   - Interceptors run on the requesting (main) thread: the cover index is rebuilt in `record`/
     `init`, and `DownloadedArtwork` no longer stats the file there.
   Tests: `ArtworkKeyTest`, `OfflineArtworkFallbackTest`.
+
+### 5.18 Round 1.11.0 (BitChord v1.12, lock screen player)
+**Engine.** BitChord's non-UI diff v1.10.1 → v1.12 applied three-way, as in §5.17 (upstream tags
+fetched from a local clone; `git diff v1.10.1 v1.12 -- <app/src/main/java minus ui/, app/src/test,
+shared, native, manifest, gradle files>` minus BitChord's lyrics, `sharedUi` and files Sonder
+doesn't have → `git apply --3way`). New upstream: smart track buffering (`SmartTrackBuffer` and
+friends), Karaoke (stem/vocal cuts; its two small types copied to `ui/player/`), proxy support
+and YouTube IPv4-only routing (`data/proxy`, `YouTubeAddressFamily`, wired into `Http`), BitChord
+Connect (`connect/`, desktop pairing, off unless switched on), Android Auto fixes
+(`CarArtworkProvider`, tab and party icons, `Theme.BitChord.Car` in Sonder's green), playback
+haptics (`ui/haptics/Haptics.kt`, BitChord's shared-UI file folded into one Android file), Automix's
+`MixPlanner` (LoopMix removed upstream, and with it the service's loop-mix lyrics hook), Last.fm
+web sign-in only (`auth.getMobileSession` now needs a paid key; Sonder's Last.fm page opens
+Last.fm's approval page and `awaitSession` finishes by itself).
+Kept Sonder's side: one-minute keepalive + pings and `onNetworkChanged()` (now evicting on
+`connectionEvictor`), always-on logcat sink, Sonder's `MainActivity` (upstream's would pull in
+its whole UI), low-memory mode's `intensiveAudioAnalysisAllowed` gate next to upstream's
+`mixingHeld()`, music-only playback on by default, the service's Metrolist lyrics (with
+upstream's per-song guard and no lyric lines while in a car). Connect answers a desktop's lyrics
+from `SonderLyricsRepository.linesFor`, Metrolist lines mapped to its wire format. Not taken:
+media3 transformer/effect (BitChord's lyrics-share video), `AppleArtistArt.stillKeyColors`
+(BitChord theme type). Tests for upstream UI (`LoadedWholeTest`, `PlaylistImportBatchesTest`)
+dropped.
+
+**Lock screen player.** BitChord's `LockScreenActivity` (showWhenLocked, own task, closes on
+unlock), `LockScreenController` (raised by the service's screen receiver on screen-off while
+playing) and `LockScreenAccess` (overlay permission, MIUI switches) are used as they are, with
+`LockScreenTheme` (Sonder's dark Glow colours) in place of BitChord's theme. The screen,
+`ui/lockscreen/LockScreenPlayer.kt`, is Sonder's: `PlayerBackdrop` (now internal) behind a large
+clock and date, the cover (swipe sideways to skip), title/artist, the current synced lyric line,
+a seek bar, transport, torch and open-Sonder buttons, swipe up (or the arrow) to unlock.
+Settings → Lock screen (`LockScreenSettingsScreen`): off by default; turning it on without
+"Display over other apps" opens the system page and only switches on once it is granted.
+Options: show while paused, large clock, large artwork, torch/Sonder buttons, keep awake.
+BitChord's animated-artwork option isn't offered (Sonder has no Canvas player).
+
